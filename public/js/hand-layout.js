@@ -1,4 +1,5 @@
 export function handLayout(hand, motion, spacing) {
+    const compact = matchMedia('(max-width:700px), (pointer:coarse)');
     let layoutKey = '';
     let hovered = -1;
     const animations = new WeakMap();
@@ -26,83 +27,84 @@ export function handLayout(hand, motion, spacing) {
         const sample = nodes.find(node => !node.classList.contains('inspected'));
         const width = parseFloat(getComputedStyle(sample ?? nodes[0]).width)/(sample ? 1 : 1.2);
         const factor = Math.max(1,Math.min(2,Number(spacing()) || 1.5));
-        const key = [hand.clientWidth,width,inspected,factor,...nodes.map(node => node.dataset.card)].join(':');
+        const key = [hand.clientWidth,width,inspected,factor,compact.matches,...nodes.map(node => node.dataset.card)].join(':');
         if (key === layoutKey) return;
-        layoutKey = key;
         wave(-1);
         const edge = 8;
         const available = hand.clientWidth-2*edge;
         const maxStep = width*1.04;
-        const grace = hand.clientWidth >= 700 ? Math.min(26,width*.16) : 0;
-        const normalStep = Math.min(maxStep,Math.max(width*.26,(available-2*grace-width)/Math.max(1,nodes.length-1)));
-        const widths = nodes.map((node,i) => i === inspected ? parseFloat(getComputedStyle(node).width) : width);
-
+        const gap = 4;
+        const count = nodes.length;
+        const enlarged = width*1.2;
         const from = before ?? positions();
         const previousScroll = hand.scrollLeft;
         const prior = from.get(nodes[inspected]);
-        const pointer = pointerX === undefined ? null : pointerX-hand.getBoundingClientRect().left;
-        const priorLeft = prior ? prior.left-previousScroll : 0;
-        const desiredLeft = pointer === null || !prior ? priorLeft :
-            Math.min(Math.max(priorLeft,pointer-widths[inspected]+4),pointer-4);
 
-        function distribute(leftStep, rightStep = leftStep) {
-            const advances = widths.slice(0,-1).map((cardWidth,i) => {
-                if (inspected < 0) return leftStep;
-                if (i === inspected) return cardWidth+4;
-                if (i === inspected-1) return Math.min(width*.94,leftStep*factor);
-                if (i === inspected+1) return Math.min(maxStep,rightStep*factor);
-                return i < inspected ? leftStep : rightStep;
+        function distribute(step, focus) {
+            const advances = Array.from({length:count-1}, (_,i) => {
+                if (focus < 0) return step;
+                if (i === focus) return enlarged-width+Math.min(maxStep,step*factor);
+                if (i === focus-1 || i === focus+1) return Math.min(maxStep,step*factor);
+                return step;
             });
-            const left = inspected < 0 ? 0 : advances.slice(0,inspected).reduce((sum,value) => sum+value,0);
-            const total = widths.at(-1)+advances.reduce((sum,value) => sum+value,0);
-            return {advances,total,left,right:total-left};
+            const left = focus < 0 ? 0 : advances.slice(0,focus).reduce((sum,value) => sum+value,0);
+            const total = (focus === count-1 ? enlarged : width)+advances.reduce((sum,value) => sum+value,0);
+            return {advances,total,left};
         }
 
-        const fitsWidth = total => total <= available+.01;
-        const normalFits = fitsWidth(width+normalStep*(nodes.length-1));
-        const minStep = width*(normalFits ? .13 : .18);
-        function fit(limit, measure) {
-            let low = minStep, high = maxStep;
-            for (let i = 0; i < 16; i++) {
+        const minimumDesktopStep = width*.34;
+        function fitsDesktop(step) {
+            const normal = distribute(step,-1).total;
+            const roomOnEachSide = (available-gap-normal)/2;
+            return nodes.every((node,i) => {
+                const expanded = distribute(step,i);
+                const leftExtra = expanded.left-i*step;
+                const rightExtra = expanded.total-normal-leftExtra;
+                return Math.max(leftExtra,rightExtra) <= roomOnEachSide;
+            });
+        }
+        const desktop = !compact.matches && fitsDesktop(minimumDesktopStep);
+        let step = width*.56;
+        if (desktop) {
+            let low = minimumDesktopStep, high = maxStep;
+            for (let i = 0; i < 12; i++) {
                 const middle = (low+high)/2;
-                if (measure(middle) <= limit) low = middle;
+                if (fitsDesktop(middle)) low = middle;
                 else high = middle;
             }
-            return low;
+            step = low;
         }
 
-        let placement = distribute(normalStep);
-        if (inspected >= 0 && !fitsWidth(placement.total)) {
-            placement = distribute(fit(available,step => distribute(step).total));
-        }
-        if (prior && fitsWidth(placement.total)) {
-            const minimum = distribute(minStep);
-            const leftBudget = Math.max(minimum.left,Math.min(available-minimum.right,desiredLeft-edge));
-            const rightBudget = available-leftBudget;
-            placement = distribute(
-                fit(leftBudget,step => distribute(step,minStep).left),
-                fit(rightBudget,step => distribute(minStep,step).right),
-            );
-        }
-
-        const {advances,total,left} = placement;
-        let start = Math.max(edge,(hand.clientWidth-total)/2);
-        const fits = fitsWidth(total);
+        const {advances,total,left} = distribute(step,inspected);
+        const fits = total <= available+.01;
+        const centered = Math.max(edge,(hand.clientWidth-total)/2);
+        let start = centered;
         let targetScroll = fits ? 0 : previousScroll;
-        if (prior) {
-            start = Math.max(edge,Math.min(Math.max(edge,hand.clientWidth-edge-total),desiredLeft-left));
-            if (!fits) {
-                const lastVisibleLeft = Math.max(edge,hand.clientWidth-edge-widths[inspected]);
-                targetScroll = start+left-Math.max(edge,Math.min(lastVisibleLeft,desiredLeft));
-            }
+        if (desktop && inspected >= 0) {
+            const defaultPosition = (hand.clientWidth-distribute(step,-1).total)/2+inspected*step;
+            start = Math.max(edge,Math.min(hand.clientWidth-edge-total,defaultPosition-left));
+        } else if (prior && !fits) {
+            const priorLeft = prior.left-previousScroll;
+            const pointer = pointerX === undefined ? null : pointerX-hand.getBoundingClientRect().left;
+            const desired = pointer === null ? priorLeft : Math.max(pointer-enlarged+8,Math.min(priorLeft,pointer-8));
+            const preview = Math.min(24,step*.5);
+            const minLeft = edge+(inspected > 0 ? preview : 0);
+            const maxLeft = hand.clientWidth-edge-enlarged-(inspected < count-1 ? preview : 0);
+            const destination = Math.max(minLeft,Math.min(maxLeft,desired));
+            targetScroll = start+left-destination;
         }
 
+        const contentWidth = fits ? hand.clientWidth : Math.ceil(start+total+edge);
         hand.dataset.fits = String(fits);
+        hand.dataset.overflow = String(contentWidth-hand.clientWidth);
         hand.style.setProperty('--hand-start',start+'px');
+        hand.style.setProperty('--hand-end',(contentWidth-1)+'px');
         for (let i = 1; i < nodes.length; i++) {
-            nodes[i].style.setProperty('--card-margin',(advances[i-1]-widths[i-1])+'px');
+            const priorWidth = i-1 === inspected ? enlarged : width;
+            nodes[i].style.setProperty('--card-margin',(advances[i-1]-priorWidth)+'px');
         }
-        hand.scrollLeft = targetScroll;
+        layoutKey = key;
+        hand.scrollLeft = Math.min(targetScroll,contentWidth-hand.clientWidth);
         const scrollDelta = hand.scrollLeft-previousScroll;
 
         for (const node of nodes) {
@@ -130,5 +132,6 @@ export function handLayout(hand, motion, spacing) {
     });
     hand.addEventListener('pointerleave',() => wave(-1));
     hand.addEventListener('pointerdown',() => wave(-1));
+    compact.addEventListener('change',() => arrange());
     return {arrange,positions};
 }

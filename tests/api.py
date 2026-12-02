@@ -102,7 +102,10 @@ def main():
         with urllib.request.urlopen(BASE + route, timeout=10) as result:
             assert result.status == 200
             if route == "/decks.php":
-                pack = json.load(result)["default"]
+                decks = json.load(result)
+                pack = decks["default"]
+                assert len(decks["english"]["faces"]) == 53
+                assert set(decks["english"]["jokers"]) == set("HSDC")
                 assert len(pack["faces"]) == 53
                 assert len(pack["contrast"]) == 26
                 assert set(pack["jokers"]) == set("HSDC")
@@ -129,6 +132,7 @@ def main():
     assert result["winner"] == start["you"] and result["reason"] == "abandono"
     restored = guest.call(room)
     assert restored["game"]["hand"] == []
+    guest.call(room + "/actions", envelope(restored, kind="next_round"), status=403)
     new_round = host.call(room + "/actions", envelope(restored, kind="next_round"))
     assert new_round["game"]["round"] == 1 and len(guest.call(room)["game"]["hand"]) == 12
     print("API: expired absence, round loss, late recovery and next deal")
