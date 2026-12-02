@@ -1,0 +1,11 @@
+/.env
+/.env.*
+!/.env.example
+/custom-assets/
+/proyect assets/
+/CARIOCA_ESPECIFICACION_v0.4.md
+/notes/
+/anotaciones/
+/vendor/
+*.log
+.DS_Store

@@ -1,0 +1,43 @@
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-carioca-local-root}
+      MARIADB_DATABASE: carioca
+      MARIADB_USER: carioca
+      MARIADB_PASSWORD: ${DB_PASSWORD:-carioca-local-db}
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    environment: &app-env
+      DB_PASSWORD: ${DB_PASSWORD:-carioca-local-db}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${BIND_IP:-0.0.0.0}:${PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/api/health') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  worker:
+    build: .
+    restart: unless-stopped
+    command: ["php", "src/worker.php"]
+    user: www-data
+    environment: *app-env
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  db:
