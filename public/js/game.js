@@ -17,7 +17,7 @@ const playable = () => current() && state.game.phase === 'playing' && !busy;
 const canDraw = () => current() && state.game.phase === 'awaiting_draw' && !busy;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const motion = () => preferences.motion === 'full' || (preferences.motion === 'system' && !reduced.matches);
-const layout = handLayout($('hand'),motion);
+const layout = handLayout($('hand'),motion,() => preferences.adjacentSpacing);
 let audioManifest = {}, audioVolume = 1, audioUnlocked = false;
 fetch('/assets/sounds/manifest.json').then(r => r.json()).then(manifest => {
     audioManifest = manifest.events;
@@ -191,18 +191,7 @@ function selectCard(id, pointer, event) {
         single = id;
         destination = null;
     }
-    renderSelection();
-    revealInspection();
-}
-function revealInspection() {
-    const hand = $('hand');
-    const focus = hand.querySelector('.inspected');
-    if (!focus) return;
-    const left = (focus.previousElementSibling ?? focus).offsetLeft-4;
-    const rightNode = focus.nextElementSibling ?? focus;
-    const right = rightNode.offsetLeft+rightNode.offsetWidth+4;
-    if (right > hand.scrollLeft+hand.clientWidth) hand.scrollLeft = right-hand.clientWidth;
-    if (left < hand.scrollLeft) hand.scrollLeft = left;
+    renderSelection(pointer === 'keyboard' ? undefined : event.clientX);
 }
 function isDouble(id) {
     const time = performance.now();
@@ -286,7 +275,7 @@ function renderHand(repaint = false) {
     if ($('hand-label').textContent !== label) $('hand-label').textContent = label;
     revealHandScroll();
 }
-function renderSelection() {
+function renderSelection(pointerX) {
     const hand = $('hand');
     const focus = cards.get(multiple ? peek : single)?.node;
     const before = layout.positions();
@@ -299,7 +288,7 @@ function renderSelection() {
         node.classList.toggle('hint',!!hints?.ids.has(id));
     }
     hand.classList.toggle('has-inspection',Boolean(focus));
-    layout.arrange(before);
+    layout.arrange(before,pointerX);
     revealHandScroll();
     for (const id of ['deck','discard']) {
         $(id).classList.toggle('selected',source === id);
@@ -416,11 +405,11 @@ function renderActions() {
 }
 function renderGroups() {
     const game = state.game;
-    const own = [], others = [];
+    const sections = new Map();
     for (const group of game.melds) {
         const owner = state.players.find(p => p.id === group.owner);
         const node = button('',() => {
-            if (playable() && game.canAdd && single && !multiple) {
+            if (playable() && game.canAdd && single && !multiple && destination !== group.id) {
                 destination = group.id;
                 renderSelection();
                 return;
@@ -434,17 +423,28 @@ function renderGroups() {
         },false,'group');
         node.dataset.group = group.id;
         node.setAttribute('aria-label',`${describe([group.type])} de ${owner.name}: ${group.cards.map(cardName).join(', ')}`);
-        node.append(...group.cards.map(card => {
+        const firstNatural = group.cards.findIndex(card => !card.wild);
+        node.append(...group.cards.map((card,index) => {
             const visual = cardNode(card,'span');
             visual.dataset.playedCard = card.id;
             visual.classList.toggle('recent-card',recentCards.has(card.id));
+            const representative = group.type === 'trio' ? index === Math.max(0,firstNatural) :
+                index === 0 || index === group.cards.length-1;
+            visual.classList.toggle('meld-representative',representative);
             return visual;
         }));
-        const target = group.owner === state.you ? own : others;
-        target.push(node);
+        node.append(element('span',String(group.cards.length),'meld-size'));
+        if (!sections.has(group.owner)) {
+            const section = element('section','','meld-player');
+            const title = element('h2',group.owner === state.you ? 'Tus bajadas' : owner.name);
+            const row = element('div','','meld-player-groups');
+            section.append(title,row);
+            sections.set(group.owner,{section,row});
+        }
+        sections.get(group.owner).row.append(node);
     }
-    $('own-melds').replaceChildren(...own);
-    $('public-melds').replaceChildren(...others);
+    $('own-melds').replaceChildren(...[sections.get(state.you)?.section].filter(Boolean));
+    $('public-melds').replaceChildren(...game.order.filter(id => id !== state.you && sections.has(id)).map(id => sections.get(id).section));
 }
 function renderTable(repaint) {
     const game = state.game;
@@ -623,7 +623,7 @@ for (const [id,direction] of [['scroll-left',-1],['scroll-right',1]]) {
 const revealHandScroll = () => {
     const hand = $('hand');
     $('hand-buttons').hidden = !preferences.handButtons;
-    $('scroll-left').hidden = $('scroll-right').hidden = hand.scrollWidth <= hand.clientWidth+1;
+    $('scroll-left').hidden = $('scroll-right').hidden = hand.dataset.fits === 'true' || hand.scrollWidth <= hand.clientWidth+1;
     $('scroll-left').disabled = hand.scrollLeft <= 1;
     $('scroll-right').disabled = hand.scrollLeft+hand.clientWidth >= hand.scrollWidth-1;
 };
@@ -767,9 +767,9 @@ function recordPlay(previous, next, events) {
 function revealPlay(play) {
     const board = $('felt');
     const lastCard = [...board.querySelectorAll('[data-played-card]')].find(node => play.cards.has(Number(node.dataset.playedCard)));
-    const target = play.discarded ? $('discard') : lastCard;
+    const target = play.discarded ? $('discard') : lastCard?.getClientRects().length ? lastCard : lastCard?.closest('.group');
     if (!target) return;
-    target.classList.add('recent-card');
+    (lastCard ?? target).classList.add('recent-card');
     const area = board.getBoundingClientRect();
     const rect = target.getBoundingClientRect();
     const shift = rect.top < area.top ? rect.top-area.top-8 : rect.bottom > area.bottom ? rect.bottom-area.bottom+8 : 0;

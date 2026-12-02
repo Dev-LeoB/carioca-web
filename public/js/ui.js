@@ -22,13 +22,14 @@ export function store(key, value) {
 export const defaults = {
     version:1, theme:'system', size:'normal', contrast:false, motion:'system', sound:false,
     volume:.6, vibration:false, confirm:false, double:true, delay:300, order:'manual',
-    text:'normal', guides:true, deck:'default', back:'green', handButtons:false,
+    text:'normal', guides:true, deck:'default', back:'green', handButtons:false, adjacentSpacing:1.5,
 };
 export let preferences = {...defaults};
 const saved = read('carioca-preferences', {});
 if (saved?.version === 1) preferences = {...defaults,...saved};
 const options = {
     handButtons:['Flechas de la mano',true],
+    adjacentSpacing:['Separación al seleccionar',[1,2,.1]],
     theme:['Tema',{system:'Sistema',dark:'Oscuro',light:'Claro'}],
     size:['Tamaño de cartas',{small:'Pequeño',normal:'Normal',large:'Grande'}],
     contrast:['Cartas de alto contraste',true],
@@ -73,7 +74,7 @@ export function preferenceEditor(decks, refresh) {
         const all = {...options, deck:['Baraja',decks]};
         const categories = {
             'Apariencia':['theme','size','text','deck','back','contrast'],
-            'Controles':['order','handButtons','confirm','double','delay','guides'],
+            'Controles':['order','handButtons','adjacentSpacing','confirm','double','delay','guides'],
             'Animación y sonido':['motion','sound','volume','vibration'],
         };
         $('preferences').replaceChildren(...Object.entries(categories).map(([title,keys],index) => {
@@ -85,7 +86,7 @@ export function preferenceEditor(decks, refresh) {
                 const [label,spec] = all[key];
                 const [wrap,input] = control(label,preferences[key],spec);
                 input.onchange = () => {
-                    if (!input.checkValidity()) return;
+                    if (!input.checkValidity() || (Array.isArray(spec) && !Number.isFinite(input.valueAsNumber))) return;
                     preferences[key] = spec === true ? input.checked : Array.isArray(spec) ? input.valueAsNumber : input.value;
                     apply();
                 };
