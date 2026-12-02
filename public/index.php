@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#112b24">
+    <title>Carioca • Mesa de cartas</title>
+    <link rel="stylesheet" href="/css/game.css">
+    <script type="module" src="/js/game.js"></script>
+</head>
+<body>
+<header class="top">
+    <a class="brand" href="/" aria-label="Carioca, inicio"><span aria-hidden="true">♠</span> Carioca</a>
+    <nav aria-label="Opciones">
+        <button id="score-button" hidden>Puntos</button>
+        <button id="help-button">Ayuda</button>
+        <button id="settings-button">Ajustes</button>
+        <button id="leave-button" hidden>Salir</button>
+    </nav>
+</header>
+<main>
+    <section id="menu" class="welcome">
+        <div class="welcome-copy">
+            <div class="hero-cards" aria-hidden="true">
+                <img src="/assets/cards/default/faces/QH.webp" alt="">
+                <img src="/assets/cards/default/faces/AS.webp" alt="">
+                <img src="/assets/cards/default/faces/KD.webp" alt="">
+            </div>
+            <h1>Carioca</h1>
+            <p>Reúne a tus amigos alrededor de la mesa.</p>
+        </div>
+        <form id="profile" class="panel">
+            <h2>Tu lugar en la mesa</h2>
+            <label for="name">Nombre</label>
+            <input id="name" name="name" maxlength="24" required autocomplete="nickname" placeholder="Escribe tu nombre">
+            <label for="icon">Icono</label>
+            <select id="icon" name="icon" aria-label="Icono de jugador">
+                <option>♠</option><option>♥</option><option>♦</option><option>♣</option>
+                <option>★</option><option>☾</option><option>☀</option><option>✿</option>
+            </select>
+            <button class="primary" id="create" type="submit">Crear sala</button>
+            <details id="join-details">
+                <summary>Unirse a una sala</summary>
+                <label for="code">Código de invitación</label>
+                <input id="code" name="code" maxlength="9" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,9}" placeholder="0000">
+                <button id="join" type="button">Unirse</button>
+            </details>
+        </form>
+    </section>
+    <section id="lobby" class="panel lobby" hidden>
+        <h1>Sala de espera</h1>
+        <div class="room-code"><span id="room-code"></span><button id="copy-code">Copiar código</button></div>
+        <h2>Jugadores <span id="capacity"></span></h2>
+        <ul id="players"></ul>
+        <details>
+            <summary>Reglas de la partida</summary>
+            <p id="rule-summary"></p>
+            <button id="room-settings" hidden>Editar reglas</button>
+        </details>
+        <button class="primary" id="start" hidden>Iniciar partida</button>
+    </section>
+    <section id="table" hidden aria-label="Mesa de Carioca">
+        <div class="table-status">
+            <div id="round-label"></div>
+            <h1 id="contract"></h1>
+            <p id="turn-label" aria-live="polite"></p>
+        </div>
+        <div class="felt">
+            <div id="opponents" aria-label="Rivales"></div>
+            <div id="public-melds" class="groups" aria-label="Combinaciones de rivales"></div>
+            <div class="piles">
+                <div><button id="deck" class="card pile" aria-label="Mazo de robo"></button><span id="deck-label"></span></div>
+                <div><button id="discard" class="card pile" aria-label="Descarte"></button><span>Descarte</span></div>
+            </div>
+            <div id="own-melds" class="groups" aria-label="Tus combinaciones"></div>
+        </div>
+        <div class="hand-zone">
+            <div class="hand-head"><span id="hand-label">Tu mano</span>
+                <div>
+                    <button id="scroll-left" aria-label="Ver cartas anteriores" hidden>«</button>
+                    <button id="scroll-right" aria-label="Ver cartas siguientes" hidden>»</button>
+                    <button id="move-left" title="Mover la carta seleccionada hacia la izquierda" aria-label="Mover carta a la izquierda">‹</button>
+                    <button id="move-right" title="Mover la carta seleccionada hacia la derecha" aria-label="Mover carta a la derecha">›</button>
+                </div>
+            </div>
+            <div id="hand" aria-label="Tu mano de cartas"></div>
+        </div>
+        <div id="choice" hidden><label for="partition">Agrupación</label> <select id="partition"></select></div>
+        <p id="action-note" aria-live="polite"></p>
+        <div id="actions" aria-label="Acciones del turno"></div>
+    </section>
+    <p id="message" role="status" aria-live="polite"></p>
+</main>
+<dialog id="settings">
+    <form method="dialog">
+        <h2>Ajustes</h2>
+        <div id="preferences"></div>
+        <div class="dialog-actions"><button id="reset" type="button">Restaurar</button><button class="primary">Cerrar</button></div>
+    </form>
+</dialog>
+<dialog id="help">
+    <form method="dialog">
+        <h2>Cómo jugar</h2>
+        <p>En tu turno, elige el mazo o el descarte y pulsa Robar. Junta los grupos que pide la ronda y bájalos todos juntos con Selección múltiple.</p>
+        <p>En turnos posteriores a tu bajada, puedes agregar cartas a grupos compatibles. Selecciona una carta y el grupo de destino. Elige una carta y pulsa Terminar turno para descartarla.</p>
+        <p>Usa Tab y las flechas para recorrer las cartas, Enter o Espacio para seleccionar y Escape para cancelar. Gana la ronda quien vacía su mano. El menor total de puntos gana la partida.</p>
+        <button class="primary">Cerrar</button>
+    </form>
+</dialog>
+<dialog id="editor">
+    <form id="rule-form">
+        <h2>Reglas de la sala</h2>
+        <div id="rule-fields"></div>
+        <div class="dialog-actions"><button type="button" data-close>Cerrar</button><button class="primary">Guardar</button></div>
+        <p id="editor-error" role="status"></p>
+    </form>
+</dialog>
+<dialog id="scores">
+    <form method="dialog">
+        <h2 id="scores-title">Puntuaciones</h2>
+        <p id="result-label"></p>
+        <div id="score-list"></div>
+        <div class="dialog-actions">
+            <button>Cerrar</button><button type="button" id="next-round" class="primary" hidden>Siguiente ronda</button>
+            <button type="button" id="rematch" class="primary" hidden>Volver a la sala</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="group-detail">
+    <form method="dialog">
+        <h2>Combinación</h2><div id="group-cards"></div><button class="primary">Cerrar</button>
+    </form>
+</dialog>
+</body>
+</html>
