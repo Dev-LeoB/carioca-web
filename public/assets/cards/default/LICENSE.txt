@@ -1,5 +1,6 @@
 CC0 1.0 Universal
 https://creativecommons.org/publicdomain/zero/1.0/legalcode
-Original: updated-card-2026.png, lámina pixel art entregada con el proyecto.
+Original: updated-card-2026.png, lámina de KereneL.
+Fuente: https://kerenel.itch.io/pixelart-cards
 Transformación: 86 recortes y cuatro reversos de alto contraste en WebP sin pérdida de 56 × 80 px.
 Declaración CC0 confirmada por el responsable del proyecto.

@@ -126,6 +126,7 @@ export function paintCard(node, card, back = false) {
     node.replaceChildren();
     if (!card && !back) return;
     const pack = packages[preferences.deck] ?? packages.default;
+    node.dataset.deck = preferences.deck;
     const contrast = preferences.contrast;
     const key = card && card.rank + card.suit;
     const joker = card?.rank === 'JOKER' ? 'HSDC'[(card.id-1)%4] : null;

@@ -188,6 +188,7 @@ final class Game
     {
         $game = &$room['game'];
         if ($type === 'next_round') {
+            check($room['host'] === $id, 'Solo el anfitrión puede iniciar la siguiente ronda.', 403);
             check($room['status'] === 'playing' && $game['phase'] === 'round_finished', 'La ronda sigue en curso.', 409);
             check(count(array_filter($room['players'], fn($player) => self::connected($player, $now))) >= 2, 'Se necesitan dos jugadores conectados.');
             self::deal($room, $now);

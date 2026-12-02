@@ -60,6 +60,7 @@ function ingest(view, events = []) {
         clearSelection();
     }
     if (!sameRound) {
+        if (state?.id === view.id && old?.phase === 'round_finished' && updated?.round > old.round) $('scores').close();
         clearRecentPlay();
         for (const item of cards.values()) item.cancel();
         cards.clear();
@@ -142,6 +143,7 @@ async function mutate(route, payload = {}, type) {
     } finally {
         busy = false;
         if (state?.game) renderSelection();
+        if ($('scores').open) renderScores();
         schedule();
     }
 }
@@ -557,8 +559,10 @@ function renderScores() {
     }
     table.append(header,body);
     $('score-list').replaceChildren(table);
-    $('next-round').hidden = !(state.status === 'playing' && game.phase === 'round_finished');
-    $('next-round').disabled = state.players.filter(p => p.connected).length < 2;
+    const readyForNext = state.status === 'playing' && game.phase === 'round_finished';
+    $('next-round').hidden = !readyForNext || state.host !== state.you;
+    $('next-round').disabled = busy || state.players.filter(p => p.connected).length < 2;
+    $('round-wait').hidden = !readyForNext || state.host === state.you;
     $('rematch').hidden = state.status !== 'finished' || (state.host !== state.you && state.players.find(p => p.id === state.host).connected);
 }
 function render(repaint = false) {
@@ -600,7 +604,7 @@ for (const id of ['settings','help']) $(id+'-button').onclick = () => $(id).show
 $('score-button').onclick = () => { renderScores(); $('scores').showModal(); };
 $('leave-button').onclick = () => { if (confirm('¿Salir de la sala?')) perform('leave'); };
 $('start').onclick = () => perform('start');
-$('next-round').onclick = () => { $('scores').close(); perform('actions',{},'next_round'); };
+$('next-round').onclick = () => { $('next-round').disabled = true; perform('actions',{},'next_round'); };
 $('rematch').onclick = () => { $('scores').close(); perform('rematch'); };
 $('room-settings').onclick = () => editRules(state.rules,catalog, data => mutate('settings',data));
 document.querySelector('[data-close]').onclick = () => $('editor').close();
@@ -622,11 +626,18 @@ for (const [id,direction] of [['scroll-left',-1],['scroll-right',1]]) {
 }
 const revealHandScroll = () => {
     const hand = $('hand');
+    const overflow = hand.childElementCount ? Number(hand.dataset.overflow ?? 0) : 0;
+    const showScroll = hand.dataset.fits === 'false' && overflow > 0;
+    const slider = $('hand-slider');
+    slider.hidden = !showScroll;
+    slider.max = overflow;
+    slider.value = Math.round(hand.scrollLeft);
     $('hand-buttons').hidden = !preferences.handButtons;
-    $('scroll-left').hidden = $('scroll-right').hidden = hand.dataset.fits === 'true' || hand.scrollWidth <= hand.clientWidth+1;
+    $('scroll-left').hidden = $('scroll-right').hidden = !showScroll;
     $('scroll-left').disabled = hand.scrollLeft <= 1;
-    $('scroll-right').disabled = hand.scrollLeft+hand.clientWidth >= hand.scrollWidth-1;
+    $('scroll-right').disabled = hand.scrollLeft >= overflow-1;
 };
+$('hand-slider').oninput = event => { $('hand').scrollLeft = event.currentTarget.valueAsNumber; };
 $('hand').addEventListener('scroll',revealHandScroll,{passive:true});
 new ResizeObserver(() => { layout.arrange(); revealHandScroll(); }).observe($('hand'));
 for (const [id,direction] of [['move-left',-1],['move-right',1]]) {

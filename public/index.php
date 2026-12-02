@@ -86,6 +86,7 @@
                 </div>
             </div>
             <div id="hand" aria-label="Tu mano de cartas"></div>
+            <input id="hand-slider" type="range" min="0" max="0" value="0" aria-label="Desplazar la mano" aria-controls="hand" hidden>
             <div id="choice" hidden><label for="partition">Agrupación</label> <select id="partition"></select></div>
             <p id="action-note" aria-live="polite"></p>
             <div id="actions" aria-label="Acciones del turno"></div>
@@ -121,6 +122,7 @@
     <form method="dialog">
         <h2 id="scores-title">Puntuaciones</h2>
         <p id="result-label"></p>
+        <p id="round-wait" hidden>El anfitrión inicia la siguiente ronda.</p>
         <div id="score-list"></div>
         <div class="dialog-actions">
             <button>Cerrar</button><button type="button" id="next-round" class="primary" hidden>Siguiente ronda</button>
