@@ -67,6 +67,9 @@ export function preferenceEditor(decks, refresh) {
     const apply = () => {
         const root = document.documentElement;
         for (const key of ['theme','size','motion','text']) root.dataset[key] = preferences[key];
+        const [width,height] = packages[preferences.deck]?.aspect_ratio ?? [7,10];
+        const ratio = Math.min(.8,Math.max(.58,width/height));
+        root.style.setProperty('--card-ratio',ratio);
         store('carioca-preferences',preferences);
         refresh();
     };
@@ -122,7 +125,7 @@ export function backImage() {
         ?? builtin?.backs?.[color] ?? pack?.back ?? builtin?.back;
 }
 export function paintCard(node, card, back = false) {
-    node.classList.remove('red','blue','green');
+    node.classList.remove('red','blue','green','has-art');
     node.replaceChildren();
     if (!card && !back) return;
     const pack = packages[preferences.deck] ?? packages.default;
@@ -143,10 +146,13 @@ export function paintCard(node, card, back = false) {
     if (path) {
         const img = element('img');
         img.alt = '';
-        img.src = path;
         img.draggable = false;
+        img.onload = () => {
+            if (img.parentNode === node) node.classList.add('has-art');
+        };
         img.onerror = () => img.remove();
         node.append(img);
+        img.src = path;
     }
 }
 export function cardNode(card, tag = 'button') {

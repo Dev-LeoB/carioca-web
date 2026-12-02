@@ -1,5 +1,4 @@
 export function handLayout(hand, motion, spacing) {
-    const compact = matchMedia('(max-width:700px), (pointer:coarse)');
     let layoutKey = '';
     let hovered = -1;
     const animations = new WeakMap();
@@ -27,13 +26,12 @@ export function handLayout(hand, motion, spacing) {
         const sample = nodes.find(node => !node.classList.contains('inspected'));
         const width = parseFloat(getComputedStyle(sample ?? nodes[0]).width)/(sample ? 1 : 1.2);
         const factor = Math.max(1,Math.min(2,Number(spacing()) || 1.5));
-        const key = [hand.clientWidth,width,inspected,factor,compact.matches,...nodes.map(node => node.dataset.card)].join(':');
+        const key = [hand.clientWidth,width,inspected,factor,...nodes.map(node => node.dataset.card)].join(':');
         if (key === layoutKey) return;
         wave(-1);
         const edge = 8;
         const available = hand.clientWidth-2*edge;
         const maxStep = width*1.04;
-        const gap = 4;
         const count = nodes.length;
         const enlarged = width*1.2;
         const from = before ?? positions();
@@ -52,38 +50,14 @@ export function handLayout(hand, motion, spacing) {
             return {advances,total,left};
         }
 
-        const minimumDesktopStep = width*.34;
-        function fitsDesktop(step) {
-            const normal = distribute(step,-1).total;
-            const roomOnEachSide = (available-gap-normal)/2;
-            return nodes.every((node,i) => {
-                const expanded = distribute(step,i);
-                const leftExtra = expanded.left-i*step;
-                const rightExtra = expanded.total-normal-leftExtra;
-                return Math.max(leftExtra,rightExtra) <= roomOnEachSide;
-            });
-        }
-        const desktop = !compact.matches && fitsDesktop(minimumDesktopStep);
-        let step = width*.56;
-        if (desktop) {
-            let low = minimumDesktopStep, high = maxStep;
-            for (let i = 0; i < 12; i++) {
-                const middle = (low+high)/2;
-                if (fitsDesktop(middle)) low = middle;
-                else high = middle;
-            }
-            step = low;
-        }
+        const step = width*.56;
 
         const {advances,total,left} = distribute(step,inspected);
         const fits = total <= available+.01;
         const centered = Math.max(edge,(hand.clientWidth-total)/2);
-        let start = centered;
+        const start = centered;
         let targetScroll = fits ? 0 : previousScroll;
-        if (desktop && inspected >= 0) {
-            const defaultPosition = (hand.clientWidth-distribute(step,-1).total)/2+inspected*step;
-            start = Math.max(edge,Math.min(hand.clientWidth-edge-total,defaultPosition-left));
-        } else if (prior && !fits) {
+        if (prior && !fits) {
             const priorLeft = prior.left-previousScroll;
             const pointer = pointerX === undefined ? null : pointerX-hand.getBoundingClientRect().left;
             const desired = pointer === null ? priorLeft : Math.max(pointer-enlarged+8,Math.min(priorLeft,pointer-8));
@@ -132,6 +106,5 @@ export function handLayout(hand, motion, spacing) {
     });
     hand.addEventListener('pointerleave',() => wave(-1));
     hand.addEventListener('pointerdown',() => wave(-1));
-    compact.addEventListener('change',() => arrange());
     return {arrange,positions};
 }

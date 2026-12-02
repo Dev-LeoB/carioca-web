@@ -85,8 +85,8 @@
                     <button id="move-right" title="Mover la carta seleccionada hacia la derecha" aria-label="Mover carta a la derecha">›</button>
                 </div>
             </div>
-            <div id="hand" aria-label="Tu mano de cartas"></div>
-            <input id="hand-slider" type="range" min="0" max="0" value="0" aria-label="Desplazar la mano" aria-controls="hand" hidden>
+            <div id="hand" tabindex="0" aria-label="Tu mano de cartas"></div>
+            <div id="hand-scroll-indicator" aria-hidden="true" hidden><span></span></div>
             <div id="choice" hidden><label for="partition">Agrupación</label> <select id="partition"></select></div>
             <p id="action-note" aria-live="polite"></p>
             <div id="actions" aria-label="Acciones del turno"></div>
