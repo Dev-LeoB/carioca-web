@@ -12,10 +12,10 @@
 <header class="top">
     <a class="brand" href="/" aria-label="Carioca, inicio"><span aria-hidden="true">♠</span> Carioca</a>
     <nav aria-label="Opciones">
-        <button id="score-button" hidden>Puntos</button>
-        <button id="help-button">Ayuda</button>
-        <button id="settings-button">Ajustes</button>
-        <button id="leave-button" hidden>Salir</button>
+        <button id="score-button" class="nav-button" aria-label="Puntos" data-tooltip="Puntos" hidden><span aria-hidden="true">☷</span></button>
+        <button id="help-button" class="nav-button" aria-label="Ayuda" data-tooltip="Ayuda"><span aria-hidden="true">?</span></button>
+        <button id="settings-button" class="nav-button" aria-label="Ajustes" data-tooltip="Ajustes"><span aria-hidden="true">⚙</span></button>
+        <button id="leave-button" class="nav-button" aria-label="Salir" data-tooltip="Salir" hidden><span aria-hidden="true">⇥</span></button>
     </nav>
 </header>
 <main>
@@ -30,21 +30,18 @@
             <p>Reúne a tus amigos alrededor de la mesa.</p>
         </div>
         <form id="profile" class="panel">
-            <h2>Tu lugar en la mesa</h2>
-            <label for="name">Nombre</label>
-            <input id="name" name="name" maxlength="24" required autocomplete="nickname" placeholder="Escribe tu nombre">
-            <label for="icon">Icono</label>
-            <select id="icon" name="icon" aria-label="Icono de jugador">
-                <option>♠</option><option>♥</option><option>♦</option><option>♣</option>
-                <option>★</option><option>☾</option><option>☀</option><option>✿</option>
-            </select>
-            <button class="primary" id="create" type="submit">Crear sala</button>
-            <details id="join-details">
-                <summary>Unirse a una sala</summary>
+            <div class="profile-create">
+                <button id="avatar-button" class="avatar profile-avatar" type="button" aria-label="Elegir avatar" aria-expanded="false" aria-controls="avatars"></button>
+                <div id="avatars" class="avatar-grid" aria-label="Avatares disponibles" hidden></div>
+                <label for="name">Nombre</label>
+                <input id="name" name="name" maxlength="24" required autocomplete="nickname" placeholder="Escribe tu nombre">
+                <button class="primary" id="create" type="submit">Crear sala</button>
+            </div>
+            <div class="profile-join">
                 <label for="code">Código de invitación</label>
-                <input id="code" name="code" maxlength="9" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,9}" placeholder="0000">
-                <button id="join" type="button">Unirse</button>
-            </details>
+                <input id="code" name="code" maxlength="9" inputmode="numeric" autocomplete="off" placeholder="0000">
+                <button id="join" type="submit" formnovalidate>Unirse a sala</button>
+            </div>
         </form>
     </section>
     <section id="lobby" class="panel lobby" hidden>
@@ -75,7 +72,7 @@
             <div id="own-melds" class="groups" aria-label="Tus combinaciones"></div>
         </div>
         <div class="hand-zone">
-            <div class="hand-head"><span id="hand-label">Tu mano</span>
+            <div class="hand-head"><div class="hand-identity"><span id="hand-avatar" class="avatar" aria-hidden="true"></span><span id="hand-label">Tu mano</span></div>
                 <div>
                     <button id="scroll-left" aria-label="Ver cartas anteriores" hidden>«</button>
                     <button id="scroll-right" aria-label="Ver cartas siguientes" hidden>»</button>
@@ -84,10 +81,10 @@
                 </div>
             </div>
             <div id="hand" aria-label="Tu mano de cartas"></div>
+            <div id="choice" hidden><label for="partition">Agrupación</label> <select id="partition"></select></div>
+            <p id="action-note" aria-live="polite"></p>
+            <div id="actions" aria-label="Acciones del turno"></div>
         </div>
-        <div id="choice" hidden><label for="partition">Agrupación</label> <select id="partition"></select></div>
-        <p id="action-note" aria-live="polite"></p>
-        <div id="actions" aria-label="Acciones del turno"></div>
     </section>
     <p id="message" role="status" aria-live="polite"></p>
 </main>
@@ -102,8 +99,8 @@
     <form method="dialog">
         <h2>Cómo jugar</h2>
         <p>En tu turno, elige el mazo o el descarte y pulsa Robar. Junta los grupos que pide la ronda y bájalos todos juntos con Selección múltiple.</p>
-        <p>En turnos posteriores a tu bajada, puedes agregar cartas a grupos compatibles. Selecciona una carta y el grupo de destino. Elige una carta y pulsa Terminar turno para descartarla.</p>
-        <p>Usa Tab y las flechas para recorrer las cartas, Enter o Espacio para seleccionar y Escape para cancelar. Gana la ronda quien vacía su mano. El menor total de puntos gana la partida.</p>
+        <p>En turnos posteriores a tu bajada, puedes agregar cartas a grupos compatibles. Selecciona una carta y el grupo de destino. El doble toque agrega la carta al primer grupo compatible o la descarta si no encaja. Usa Terminar turno para descartar explícitamente.</p>
+        <p>Arrastra la mano para recorrerla. Mantén presionada una carta antes de arrastrarla para moverla. En selección múltiple, el primer toque amplía y el segundo añade o retira la carta. Usa Tab y las flechas para recorrer las cartas, Enter o Espacio para seleccionar y Escape para cancelar. Gana la ronda quien vacía su mano. El menor total de puntos gana la partida.</p>
         <button class="primary">Cerrar</button>
     </form>
 </dialog>

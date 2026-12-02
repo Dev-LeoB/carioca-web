@@ -45,3 +45,27 @@ Game::act($room,'a','meld',['cards'=>array_column($royal,'id')],100);
 verify($room['status'] === 'finished' && $room['game']['phase'] === 'round_finished');
 verify($room['game']['results'] === [['winner'=>'a','reason'=>'mano vacía','scores'=>['a'=>0,'b'=>20]]]);
 echo "Rules: unique cards, circular runs, wild assignments, distinct trios and automatic empty-hand finish\n";
+
+$quick = [
+    'status'=>'playing',
+    'rules'=>Rules::config(['rounds'=>[['trio']], 'guides'=>false]),
+    'game'=>[
+        'round'=>0, 'phase'=>'playing', 'turn'=>'a', 'order'=>['a','b'], 'out'=>[], 'serial'=>2,
+        'hands'=>['a'=>[card(4,'5','C'),card(5,'9'),card(6,'A')], 'b'=>[card(7,'J')]],
+        'opened'=>['a'=>0], 'discard'=>[], 'drawn'=>null, 'results'=>[],
+        'melds'=>[
+            Rules::group([card(1,'5'),card(2,'5','S'),card(3,'5','D')], 'trio', $mods) + ['id'=>'first','owner'=>'b'],
+            Rules::group([card(8,'5'),card(9,'5','S'),card(10,'5','D')], 'trio', $mods) + ['id'=>'second','owner'=>'a'],
+        ],
+    ],
+];
+$event = Game::act($quick,'a','quick_play',['card'=>4,'confirm_discard'=>true],100);
+verify($event['type'] === 'add_to_meld');
+verify(count($quick['game']['melds'][0]['cards']) === 4 && count($quick['game']['melds'][1]['cards']) === 3);
+verify($quick['game']['turn'] === 'a' && $quick['game']['discard'] === []);
+$before = $quick;
+$event = Game::act($quick,'a','quick_play',['card'=>5,'confirm_discard'=>true],100);
+verify($event['type'] === 'confirm_discard' && $quick === $before);
+$event = Game::act($quick,'a','quick_play',['card'=>5],100);
+verify($event['type'] === 'discard' && $quick['game']['turn'] === 'b' && $quick['game']['discard'][0]['id'] === 5);
+echo "Quick play: compatible groups are preferred, discard confirmation and turn change verified\n";

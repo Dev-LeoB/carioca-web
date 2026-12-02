@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 final class Rooms
 {
+    public const AVATARS = ['♠','♥','♦','♣','★','☾','☀','✿','🦊','🐱','🐶','🐸','🐻','🐼','🦉','🐧','🦋','🌵','🍀','🍉','🎲','🚀','👻','🤖'];
+
     public static function token(): string
     {
         $token = $_COOKIE['carioca_guest'] ?? '';
@@ -35,7 +37,7 @@ final class Rooms
         $name = $data['name'] ?? '';
         $icon = $data['icon'] ?? '';
         check(is_string($name) && preg_match('/^[\p{L}\p{M}\p{N}\p{Zs}_.-]{1,24}$/uD', trim($name)), 'Usa un nombre de 1 a 24 letras o números.');
-        check(in_array($icon, ['♠','♥','♦','♣','★','☾','☀','✿'], true), 'Icono inválido.');
+        check(in_array($icon, self::AVATARS, true), 'Icono inválido.');
         return ['name'=>trim($name),'icon'=>$icon,'token'=>hash('sha256',$token),'seen'=>time(),'left'=>false];
     }
 
@@ -252,9 +254,12 @@ final class Rooms
                 default:
                     throw new GameError('Ruta desconocida.', 404);
             }
+            if ($event['type'] === 'confirm_discard') {
+                return self::view($room,$id,$row) + ['confirmDiscard'=>true];
+            }
             self::save($row,$room,$event);
             query('INSERT INTO actions VALUES (?,?,?,?,?)', [$key,$id,$actionId,$fingerprint,$row['version']]);
-            return $route === 'leave' ? ['left'=>true] : self::view($room,$id,$row) + ['appliedVersion'=>(int)$row['version']];
+            return $route === 'leave' ? ['left'=>true] : self::view($room,$id,$row) + ['appliedVersion'=>(int)$row['version'],'event'=>$event];
         });
     }
 

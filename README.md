@@ -32,6 +32,6 @@ docker compose stop
 
 ## Assets y ramas
 
-Los paquetes públicos se descubren desde `public/assets/cards/*/manifest.json`. Usa imágenes WebP o PNG de proporción uniforme y conserva licencia y origen. Las caras que falten se dibujan con índices y símbolos HTML. Los originales, notas de trabajo y recursos privados se excluyen del repositorio y del contexto Docker. Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Los paquetes públicos se descubren desde `public/assets/cards/*/manifest.json`. Usa imágenes WebP o PNG de proporción uniforme y conserva licencia y origen. Las caras que falten se dibujan con índices y símbolos HTML. Los originales, notas de trabajo y recursos privados se excluyen del repositorio y del contexto Docker. Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y la [guía de barajas privadas](docs/barajas-privadas.md).
 
 Abre una rama de trabajo desde `develop`, valida el cambio e intégralo mediante pull request a `develop`. Promueve a `main` tras verificar esa integración.

@@ -1,7 +1,7 @@
 {
   "id": "default",
   "name": "Pixel art",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "CC0-1.0",
   "aspect_ratio": [
     7,
@@ -62,5 +62,51 @@
     "QC": "faces/QC.webp",
     "KC": "faces/KC.webp",
     "JOKER": "faces/JOKER.webp"
+  },
+  "jokers": {
+    "H": "faces/JOKER.webp",
+    "S": "faces/JOKER-S.webp",
+    "D": "faces/JOKER-D.webp",
+    "C": "faces/JOKER-C.webp"
+  },
+  "contrast": {
+    "AD": "contrast/AD.webp",
+    "2D": "contrast/2D.webp",
+    "3D": "contrast/3D.webp",
+    "4D": "contrast/4D.webp",
+    "5D": "contrast/5D.webp",
+    "6D": "contrast/6D.webp",
+    "7D": "contrast/7D.webp",
+    "8D": "contrast/8D.webp",
+    "9D": "contrast/9D.webp",
+    "10D": "contrast/10D.webp",
+    "JD": "contrast/JD.webp",
+    "QD": "contrast/QD.webp",
+    "KD": "contrast/KD.webp",
+    "AC": "contrast/AC.webp",
+    "2C": "contrast/2C.webp",
+    "3C": "contrast/3C.webp",
+    "4C": "contrast/4C.webp",
+    "5C": "contrast/5C.webp",
+    "6C": "contrast/6C.webp",
+    "7C": "contrast/7C.webp",
+    "8C": "contrast/8C.webp",
+    "9C": "contrast/9C.webp",
+    "10C": "contrast/10C.webp",
+    "JC": "contrast/JC.webp",
+    "QC": "contrast/QC.webp",
+    "KC": "contrast/KC.webp"
+  },
+  "backs": {
+    "red": "backs/red.webp",
+    "blue": "backs/blue.webp",
+    "orange": "backs/orange.webp",
+    "green": "back.webp"
+  },
+  "contrast_backs": {
+    "red": "backs/red-contrast.webp",
+    "blue": "backs/blue-contrast.webp",
+    "orange": "backs/orange-contrast.webp",
+    "green": "backs/green-contrast.webp"
   }
 }
