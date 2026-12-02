@@ -628,16 +628,19 @@ const revealHandScroll = () => {
     const hand = $('hand');
     const overflow = hand.childElementCount ? Number(hand.dataset.overflow ?? 0) : 0;
     const showScroll = hand.dataset.fits === 'false' && overflow > 0;
-    const slider = $('hand-slider');
-    slider.hidden = !showScroll;
-    slider.max = overflow;
-    slider.value = Math.round(hand.scrollLeft);
+    const indicator = $('hand-scroll-indicator');
+    indicator.hidden = !showScroll;
+    if (showScroll) {
+        const thumb = Math.max(10,100*hand.clientWidth/(hand.clientWidth+overflow));
+        const position = Math.max(0,Math.min(1,hand.scrollLeft/overflow))*(100-thumb);
+        indicator.style.setProperty('--scroll-thumb',thumb+'%');
+        indicator.style.setProperty('--scroll-position',position+'%');
+    }
     $('hand-buttons').hidden = !preferences.handButtons;
     $('scroll-left').hidden = $('scroll-right').hidden = !showScroll;
     $('scroll-left').disabled = hand.scrollLeft <= 1;
     $('scroll-right').disabled = hand.scrollLeft >= overflow-1;
 };
-$('hand-slider').oninput = event => { $('hand').scrollLeft = event.currentTarget.valueAsNumber; };
 $('hand').addEventListener('scroll',revealHandScroll,{passive:true});
 new ResizeObserver(() => { layout.arrange(); revealHandScroll(); }).observe($('hand'));
 for (const [id,direction] of [['move-left',-1],['move-right',1]]) {
@@ -651,9 +654,11 @@ for (const id of ['deck','discard']) gestureCancels.push(gestures($(id),pointer=
 }));
 $('hand').onkeydown = event => {
     const node = event.target.closest('[data-card]');
-    if (!node || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+    if (!['ArrowLeft','ArrowRight'].includes(event.key)) return;
     event.preventDefault();
-    (event.key === 'ArrowLeft' ? node.previousElementSibling : node.nextElementSibling)?.focus();
+    const forward = event.key === 'ArrowRight';
+    if (node) (forward ? node.nextElementSibling : node.previousElementSibling)?.focus();
+    else $('hand').scrollBy({left:(forward ? 1 : -1)*$('hand').clientWidth*.6,behavior:motion() ? 'smooth' : 'instant'});
 };
 document.addEventListener('keydown',event => {
     if (event.key === 'Escape' && state?.game && !document.querySelector('dialog[open]')) {

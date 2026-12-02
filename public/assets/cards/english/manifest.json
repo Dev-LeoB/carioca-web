@@ -4,8 +4,8 @@
   "version": "1.0.0",
   "license": "CC0-1.0",
   "aspect_ratio": [
-    7,
-    10
+    2,
+    3
   ],
   "back": "backs/blue.webp",
   "faces": {

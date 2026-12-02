@@ -25,7 +25,7 @@ final class DeckAssets
             $url = fn(string $path) => $pack['private']
                 ? '/private-card.php?'.http_build_query(['pack'=>$pack['id'], 'asset'=>$path])
                 : '/assets/cards/'.$pack['id'].'/'.$path;
-            $entry = ['name'=>$pack['name'], 'back'=>$pack['back'] ? $url($pack['back']) : null];
+            $entry = ['name'=>$pack['name'], 'aspect_ratio'=>$pack['aspect'], 'back'=>$pack['back'] ? $url($pack['back']) : null];
             foreach (self::MAPS as $section => $pattern) {
                 $entry[$section] = (object)array_map($url, $pack[$section]);
             }

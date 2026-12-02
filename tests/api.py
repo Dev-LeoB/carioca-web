@@ -104,6 +104,8 @@ def main():
             if route == "/decks.php":
                 decks = json.load(result)
                 pack = decks["default"]
+                assert decks["english"]["aspect_ratio"] == [2, 3]
+                assert pack["aspect_ratio"] == [7, 10]
                 assert len(decks["english"]["faces"]) == 53
                 assert set(decks["english"]["jokers"]) == set("HSDC")
                 assert len(pack["faces"]) == 53
