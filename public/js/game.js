@@ -1,9 +1,10 @@
-import {$, element, button, read, store, preferences, preferenceEditor, getDecks, cardNode, cardName, paintCard, ranks} from './ui.js';
+import {$, element, button, read, store, preferences, preferenceEditor, getDecks, cardNode, cardName, paintCard, backImage, ranks} from './ui.js';
 import {request, actionId} from './network.js';
 import {gestures} from './drag.js';
 import {animateEvent} from './animations.js';
 import {describe, editRules} from './rules-editor.js';
 
+let avatar = '♠';
 let state, catalog, busy = false, polling = false, timer, lastAction, alertTimer, failures = 0;
 let selection = new Set(), single = null, multiple = false, peek = null, source = null, destination = null;
 let preview = [], validation = '', validationKey = '', hintKey = '', hints, cue, cards = new Map(), order = [];
@@ -115,11 +116,19 @@ async function mutate(route, payload = {}, type) {
         const view = await request(mkpath(route), {
             action_id:actionId(), expected_version:state.version, type, payload,
         },true);
+        if (view.confirmDiscard) {
+            ingest(view);
+            if (window.confirm('¿Descartar '+cardName(state.game.hand.find(card => card.id === payload.card))+' y terminar el turno?')) {
+                busy = false;
+                return await mutate('actions',{card:payload.card},'discard');
+            }
+            return;
+        }
         if (route === 'leave') closeRoom();
         else {
             clearSelection();
             ingest(view);
-            feedback([{type:type === 'next_round' ? 'round_started' : type ?? route,source:payload.source}]);
+            feedback([view.event ?? {type:type === 'next_round' ? 'round_started' : type ?? route,source:payload.source}]);
         }
     } finally {
         busy = false;
@@ -145,19 +154,45 @@ function closeRoom() {
     render();
     schedule();
 }
-function selectCard(id, pointer) {
+function selectCard(id, pointer, event) {
+    if (pointer !== 'keyboard' && lastAction?.card && performance.now()-lastAction.time <= preferences.delay &&
+        Math.hypot(event.clientX-lastAction.x,event.clientY-lastAction.y) < 12) {
+        id = lastAction.card;
+    }
+    if (busy) return;
     if (multiple) {
-        if (pointer === 'touch' && peek !== id) { peek = id; renderSelection(); return; }
-        if (selection.has(id)) selection.delete(id);
-        else selection.add(id);
-        peek = pointer === 'touch' ? id : null;
-        validate();
+        if (peek === id) {
+            if (selection.has(id)) selection.delete(id);
+            else selection.add(id);
+            peek = null;
+            lastAction = null;
+            validate();
+        } else {
+            peek = id;
+            if (pointer !== 'keyboard') lastAction = {card:id,time:performance.now(),x:event.clientX,y:event.clientY};
+        }
     } else {
-        if (pointer !== 'keyboard' && isDouble('c'+id) && single === id && playable()) { discard(id); return; }
+        if (pointer !== 'keyboard' && isDouble('c'+id) && single === id && playable()) {
+            perform('actions',{card:id,confirm_discard:preferences.confirm},'quick_play');
+            return;
+        }
+        if (pointer !== 'keyboard' && lastAction) Object.assign(lastAction,{card:id,x:event.clientX,y:event.clientY});
+        else lastAction = null;
         single = id;
         destination = null;
     }
     renderSelection();
+    revealInspection();
+}
+function revealInspection() {
+    const hand = $('hand');
+    const focus = hand.querySelector('.inspected');
+    if (!focus) return;
+    const rect = hand.getBoundingClientRect();
+    const left = (focus.previousElementSibling ?? focus).getBoundingClientRect().left-4;
+    const right = (focus.nextElementSibling ?? focus).getBoundingClientRect().right+4;
+    if (right > rect.right) hand.scrollLeft += right-rect.right;
+    else if (left < rect.left) hand.scrollLeft -= rect.left-left;
 }
 function isDouble(id) {
     const time = performance.now();
@@ -229,7 +264,7 @@ function renderHand(repaint = false) {
         if (!item) {
             const node = cardNode(card);
             node.dataset.card = id;
-            item = {node,cancel:gestures(node,pointer => selectCard(id,pointer),target => cardDrop(id,target))};
+            item = {node,cancel:gestures(node,(pointer,event) => selectCard(id,pointer,event),target => cardDrop(id,target),container)};
             cards.set(id,item);
         } else if (repaint) {
             paintCard(item.node,card);
@@ -245,26 +280,35 @@ function renderHand(repaint = false) {
     revealHandScroll();
 }
 function renderSelection() {
-    $('hand').classList.toggle('can-hover',multiple || single === null);
+    const hand = $('hand');
+    const focus = cards.get(multiple ? peek : single)?.node;
+    const left = focus?.previousElementSibling;
+    const right = focus?.nextElementSibling;
+    const after = right?.nextElementSibling;
     for (const [id,{node}] of cards) {
         const selected = multiple ? selection.has(id) : single === id;
         node.classList.toggle('selected',selected);
         node.setAttribute('aria-pressed',selected);
-        node.classList.toggle('peek',peek === id);
+        node.classList.toggle('inspected',node === focus);
+        node.classList.toggle('lifted',multiple && selected);
+        node.classList.toggle('full-slot',node === focus || node === right || node === after);
+        node.classList.toggle('adjacent',node === left || node === right);
         node.classList.toggle('hint',!!hints?.ids.has(id));
     }
+    hand.classList.toggle('has-inspection',Boolean(focus));
+    revealHandScroll();
     for (const id of ['deck','discard']) {
         $(id).classList.toggle('selected',source === id);
         $(id).disabled = !canDraw() || (id === 'discard' && !discardAvailable());
     }
     for (const group of document.querySelectorAll('[data-group]')) group.classList.toggle('selected',group.dataset.group === destination);
-    const pos = order.indexOf(single);
+    const pos = order.indexOf(multiple ? peek : single);
     $('move-left').disabled = preferences.order !== 'manual' || pos < 1;
     $('move-right').disabled = preferences.order !== 'manual' || pos < 0 || pos >= order.length-1;
     renderActions();
 }
 function cancelMultiple() {
-    single = selection.has(single) ? single : [...selection][0] ?? null;
+    single = peek ?? [...selection][0] ?? null;
     multiple = false;
     selection.clear();
     peek = null;
@@ -277,6 +321,7 @@ async function validate() {
     const needed = state.rules.rounds[state.game.round].reduce((size,type) => size + {trio:3,run:4,royal:13}[type],0);
     preview = [];
     const key = state.id+':'+state.version+':'+ids.join(',');
+    if (state.game.opened) return;
     validationKey = key;
     if (ids.length !== needed) {
         validation = `Selecciona ${needed} cartas para esta bajada.`;
@@ -320,22 +365,35 @@ function renderActions() {
     const game = state.game;
     const actions = [];
     let note = '';
-    if (state.status === 'finished' || game.phase === 'round_finished') {
+    const roundOver = game.phase === 'round_finished';
+    const multi = multiple
+        ? [`Cancelar selección · ${selection.size}`,cancelMultiple,busy]
+        : ['Selección múltiple',() => {
+            multiple = true;
+            peek = single;
+            single = destination = lastAction = null;
+            validate();
+            renderSelection();
+        },busy || roundOver || !game.hand.length];
+    actions.push(multi);
+    if (roundOver) {
         actions.push(['Ver resultados',() => $('scores').showModal(),false,'primary']);
+    } else if (multiple) {
+        actions.push(['Bajar jugada',() => perform('actions',{cards:[...selection],choice:Number($('partition').value || 0)},'meld'),!playable() || !preview.length || game.opened,'primary']);
+        note = game.opened ? 'Ya hiciste la bajada inicial. Sal de la selección múltiple para agregar cartas.' :
+            current() && game.phase === 'awaiting_draw' ? 'Cancela la selección múltiple para robar.' :
+            validation || 'Toca una carta dos veces para añadirla a la jugada.';
     } else if (current() && game.phase === 'awaiting_draw') {
         actions.push(['Robar carta',() => draw(source),!source || busy,'primary']);
         note = 'Selecciona el mazo o el descarte.';
     } else if (current()) {
-        if (destination) {
-            actions.push(['Cancelar',() => { destination = null; renderSelection(); }],['Agregar',() => add(single,destination),busy,'primary'],['Terminar turno',null,true]);
-        } else if (multiple) {
-            actions.push([`Cancelar selección · ${selection.size}`,cancelMultiple],['Bajar',() => perform('actions',{cards:[...selection],choice:Number($('partition').value || 0)},'meld'),busy || !preview.length,'primary'],['Terminar turno',null,true]);
-            note = validation || 'Selecciona las cartas del contrato.';
-        } else {
-            actions.push(['Selección múltiple',() => { multiple = true; selection.add(single); validate(); renderSelection(); },single === null || busy || game.opened],
-                ['Bajar',null,true],['Terminar turno',() => discard(single),!single || busy,'primary']);
-            note = game.canAdd ? 'Selecciona una carta y un grupo para agregarla, o descarta.' : 'Selecciona una carta para descartar o preparar la bajada.';
-        }
+        actions.push(destination
+            ? ['Agregar',() => add(single,destination),busy,'primary']
+            : ['Terminar turno',() => discard(single),!single || busy,'primary']);
+        note = destination ? 'Pulsa Agregar o elige otra carta para cambiar la selección.' :
+            game.canAdd ? 'Selecciona carta y grupo para agregarla, o descarta.' : 'Selecciona una carta para descartar.';
+    } else {
+        actions.push(['Esperando turno',null,true,'primary']);
     }
     if (!multiple && !destination && hints?.text) note += (note ? ' · ' : '') + hints.text + (playable() ? '.' : ' (fuera de fase).');
     $('choice').hidden = !multiple || preview.length < 2;
@@ -347,6 +405,7 @@ function renderActions() {
         node.onclick = action;
         node.disabled = Boolean(disabled);
         node.className = style ?? '';
+        if (index === 0) node.setAttribute('aria-pressed',String(multiple));
         if (!old) container.append(node);
     });
     while (container.children.length > actions.length) container.lastChild.remove();
@@ -387,6 +446,11 @@ function renderTable(repaint) {
     if ($('round-label').textContent !== round) $('round-label').textContent = round;
     if ($('contract').textContent !== contract) $('contract').textContent = contract;
     if ($('turn-label').textContent !== phase) $('turn-label').textContent = phase;
+    const active = game.phase !== 'round_finished';
+    $('table').classList.toggle('your-turn',active && game.turn === state.you);
+    $('turn-label').classList.toggle('live-turn',active);
+    const me = state.players.find(p => p.id === state.you);
+    if ($('hand-avatar').textContent !== me.icon) $('hand-avatar').textContent = me.icon;
     const key = JSON.stringify([state.id,state.version,state.players,preferences.deck,preferences.contrast]);
     if (repaint || tableKey !== key) {
         const order = game.order;
@@ -397,10 +461,21 @@ function renderTable(repaint) {
         }[order.length-1];
         const rivals = Array.from({length:order.length-1},(_,index) => state.players.find(p => p.id === order[(own-index-1+order.length)%order.length]));
         $('opponents').replaceChildren(...rivals.map((p,index) => {
-            const node = element('div','',p.id === game.turn ? 'rival current' : 'rival');
+            const node = element('div','',active && p.id === game.turn ? 'rival current' : 'rival');
             node.dataset.edge = positions[index];
             node.dataset.player = p.id;
-            node.append(element('strong',p.icon+' '+p.name),element('span','','backs'),element('small',p.out ? 'Fuera de ronda' : `${p.remaining} cartas${p.connected ? '' : ' · '+p.seconds+' s'}`));
+            const back = backImage();
+            const fan = element('span','','backs');
+            if (back) {
+                for (let i = 0; i < Math.min(p.remaining,3); i++) {
+                    const image = element('img');
+                    image.src = back;
+                    image.alt = '';
+                    fan.append(image);
+                }
+            }
+            node.append(element('span',p.icon,'avatar'),element('strong',p.name),fan,element('small',p.out ? 'Fuera de ronda' : `${p.remaining} cartas${p.connected ? '' : ' · '+p.seconds+' s'}`));
+            if (active && p.id === game.turn) node.append(element('span','En turno','turn-tag'));
             return node;
         }));
         if (repaint || !tableKey || cue?.version !== state.version) {
@@ -425,7 +500,7 @@ function renderLobby() {
     $('capacity').textContent = `· ${state.players.length}/${state.rules.capacity}`;
     $('players').replaceChildren(...state.players.map(p => {
         const row = element('li');
-        row.append(element('strong',p.icon+' '+p.name+(p.id === state.host ? ' · anfitrión' : '')),element('span',p.connected ? 'En línea' : 'Ausente'));
+        row.append(element('span',p.icon,'avatar'),element('strong',p.name+(p.id === state.host ? ' · anfitrión' : '')),element('span',p.connected ? 'En línea' : 'Ausente'));
         if (isHost && p.id !== state.you) row.append(button('Delegar',() => perform('transfer',{player:p.id})),button('Expulsar', () => {
             if (confirm('¿Expulsar a '+p.name+'?')) perform('kick',{player:p.id});
         }));
@@ -485,7 +560,7 @@ function render(repaint = false) {
 }
 async function enter(mode) {
     if (busy || !$('name').reportValidity()) return;
-    const profile = {name:$('name').value.trim(),icon:$('icon').value};
+    const profile = {name:$('name').value.trim(),icon:avatar};
     if (mode === 'join') {
         profile.code = $('code').value.trim();
         if (!/^\d{4,9}$/.test(profile.code)) { notify('Escribe un código de 4 a 9 dígitos.'); return; }
@@ -524,8 +599,7 @@ $('copy-code').onclick = async () => {
         notify('Código seleccionado. Puedes copiarlo.');
     }
 };
-$('profile').onsubmit = event => { event.preventDefault(); enter('create'); };
-$('join').onclick = () => enter('join');
+$('profile').onsubmit = event => { event.preventDefault(); enter(event.submitter === $('join') ? 'join' : 'create'); };
 $('code').onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); enter('join'); } };
 for (const [id,direction] of [['scroll-left',-1],['scroll-right',1]]) {
     $(id).onclick = () => $('hand').scrollBy({left:direction*$('hand').clientWidth*.75,behavior:motion() ? 'smooth' : 'instant'});
@@ -538,8 +612,12 @@ const revealHandScroll = () => {
 };
 $('hand').addEventListener('scroll',revealHandScroll,{passive:true});
 new ResizeObserver(revealHandScroll).observe($('hand'));
-$('move-left').onclick = () => reorder(single,order[order.indexOf(single)-1]);
-$('move-right').onclick = () => reorder(single,order[order.indexOf(single)+1],true);
+for (const [id,direction] of [['move-left',-1],['move-right',1]]) {
+    $(id).onclick = () => {
+        const card = multiple ? peek : single;
+        reorder(card,order[order.indexOf(card)+direction],direction > 0);
+    };
+}
 for (const id of ['deck','discard']) gestureCancels.push(gestures($(id),pointer=>pickPile(id,pointer),target => {
     if (target?.closest('.hand-zone') && (id === 'deck' || discardAvailable())) draw(id);
 }));
@@ -572,14 +650,13 @@ document.addEventListener('visibilitychange',() => { if (!document.hidden) poll(
 
 async function boot() {
     const profile = read('carioca-profile',{});
-    const icons = $('icon').options;
-    $('icon').value = profile.icon ?? icons[Math.floor(Math.random()*icons.length)].value;
     $('name').value = profile.name ?? '';
-    const decks = await getDecks().catch(() => ({default:'Pixel art',contrast:'Alto contraste'}));
+    const decks = await getDecks().catch(() => ({default:'Pixel art'}));
     preferenceEditor(decks,() => { if (state?.game) { render(true); requestHints(); } });
     try {
         const session = await request('session');
         catalog = session.modifiers;
+        setupAvatars(session.avatars,profile.icon);
         if (session.room) {
             ingest(await request('rooms/'+session.room));
             schedule();
@@ -587,3 +664,54 @@ async function boot() {
     } catch (error) { if (![403,404].includes(error.status)) notify(error.message); }
 }
 boot();
+
+function setupAvatars(icons, saved) {
+    const panel = $('avatars');
+    const trigger = $('avatar-button');
+    function show(open, restoreFocus = false) {
+        panel.hidden = !open;
+        trigger.setAttribute('aria-expanded',String(open));
+        if (open) panel.querySelector('[aria-pressed=true]')?.focus();
+        else if (restoreFocus) trigger.focus();
+    }
+    function choose(icon) {
+        avatar = icon;
+        trigger.textContent = icon;
+        for (const item of panel.children) item.setAttribute('aria-pressed',String(item.textContent === icon));
+    }
+    panel.replaceChildren(...icons.map(icon => {
+        const item = button(icon,() => { choose(icon); show(false,true); },false,'avatar');
+        item.setAttribute('aria-label','Avatar '+icon);
+        return item;
+    }));
+    choose(icons.includes(saved) ? saved : icons[Math.floor(Math.random()*icons.length)]);
+    trigger.onclick = () => show(panel.hidden);
+    $('profile').addEventListener('keydown',event => {
+        if (event.key === 'Escape' && !panel.hidden) show(false,true);
+    });
+    document.addEventListener('pointerdown',event => {
+        if (!panel.hidden && !panel.contains(event.target) && !trigger.contains(event.target)) show(false);
+    });
+}
+
+for (const node of document.querySelectorAll('.nav-button')) {
+    let timer, held = false;
+    const clear = () => clearTimeout(timer);
+    node.addEventListener('pointerdown',event => {
+        if (event.button !== 0) return;
+        held = false;
+        node.classList.remove('show-tooltip');
+        timer = setTimeout(() => { held = true; node.classList.add('show-tooltip'); },450);
+    });
+    node.addEventListener('pointerup',clear);
+    node.addEventListener('pointercancel',clear);
+    node.addEventListener('pointerleave',clear);
+    node.addEventListener('contextmenu',event => { if (held) event.preventDefault(); });
+    node.addEventListener('click',event => {
+        if (held && event.detail) {
+            held = false;
+            event.stopImmediatePropagation();
+            setTimeout(() => node.classList.remove('show-tooltip'),1300);
+        }
+    },true);
+}

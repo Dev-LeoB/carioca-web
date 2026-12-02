@@ -59,6 +59,7 @@ def main():
     clients = [Client() for _ in range(6)]
     host, guest = clients[:2]
     assert host.call("health")["ok"]
+    assert "🦊" in host.call("session")["avatars"]
     room, state = table(clients, {"capacity": 6, "rounds": [["trio"]]})
     stranger = Client()
     stranger.call(room, status=403)
@@ -101,7 +102,11 @@ def main():
         with urllib.request.urlopen(BASE + route, timeout=10) as result:
             assert result.status == 200
             if route == "/decks.php":
-                assert len(json.load(result)["default"]["faces"]) == 53
+                pack = json.load(result)["default"]
+                assert len(pack["faces"]) == 53
+                assert len(pack["contrast"]) == 26
+                assert set(pack["jokers"]) == set("HSDC")
+                assert set(pack["backs"]) == set(pack["contrast_backs"]) == {"red", "blue", "orange", "green"}
     for route in ["/.env", "/src/bootstrap.php", "/custom-assets/"]:
         try:
             urllib.request.urlopen(BASE + route, timeout=10)

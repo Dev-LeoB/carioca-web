@@ -17,7 +17,7 @@ try {
             Rooms::cookie('carioca_guest',$token,time()+86400*30);
         }
         $active = $_COOKIE['carioca_room'] ?? '';
-        $result = ['csrf'=>Rooms::csrf($token),'room'=>preg_match('/^[a-f0-9]{32}$/D',$active) ? $active : null,'modifiers'=>Rules::MODIFIERS];
+        $result = ['csrf'=>Rooms::csrf($token),'room'=>preg_match('/^[a-f0-9]{32}$/D',$active) ? $active : null,'modifiers'=>Rules::MODIFIERS,'avatars'=>Rooms::AVATARS];
     } else {
         check($token !== '', 'Abre una sesión de invitado.', 401);
         $data = [];

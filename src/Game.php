@@ -220,6 +220,19 @@ final class Game
             return $event + ['source'=>$source];
         }
         check($game['phase'] === 'playing', 'Primero roba una carta.', 409);
+        $confirmDiscard = false;
+        if ($type === 'quick_play') {
+            [$card] = self::cards($game['hands'][$id], [$payload['card'] ?? null]);
+            if (($game['opened'][$id] ?? PHP_INT_MAX) < $game['serial']) {
+                foreach ($game['melds'] as $group) {
+                    if (self::addition($group, $card, $rules)) {
+                        return self::act($room, $id, 'add_to_meld', ['card'=>$card['id'], 'group'=>$group['id']], $now);
+                    }
+                }
+            }
+            $confirmDiscard = ($payload['confirm_discard'] ?? false) === true;
+            $type = $event['type'] = 'discard';
+        }
         $bonus = 0;
         if ($type === 'meld') {
             check(!isset($game['opened'][$id]), 'Ya hiciste la bajada inicial.');
@@ -254,6 +267,9 @@ final class Game
             check(!$card['wild'] || $rules['allowWildDiscard'], 'No puedes descartar un comodín.');
             check(count($game['hands'][$id]) !== 1 || isset($game['opened'][$id]), 'Completa el contrato antes de cerrar.');
             check(!($contract === ['royal'] && $rules['blockRoyalReturn'] && $game['drawn'] === ['source'=>'discard','card'=>$card['id']]), 'No puedes devolver el robo del descarte en la ronda real.');
+            if ($confirmDiscard) {
+                return ['type'=>'confirm_discard', 'player'=>$id];
+            }
             self::rested($game, $id, [$card['id']]);
             $game['discard'][] = $card;
             $event['card'] = $card;

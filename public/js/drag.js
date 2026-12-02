@@ -1,24 +1,51 @@
-export function gestures(node, activate, dropped) {
+const holdMs = 350;
+const threshold = 8;
+
+export function gestures(node, activate, dropped, scroller = null) {
     let gesture;
     let ignoreClick = false;
+
     function cancel() {
         if (!gesture) return;
-        if (gesture.frame) cancelAnimationFrame(gesture.frame);
-        gesture.ghost?.remove();
-        gesture.mark?.classList.remove('insertion');
+        const {id, frame, timer, ghost, mark} = gesture;
         gesture = null;
+        clearTimeout(timer);
+        if (frame) cancelAnimationFrame(frame);
+        ghost?.remove();
+        mark?.classList.remove('insertion');
+        if (node.hasPointerCapture(id)) node.releasePointerCapture(id);
+        node.classList.remove('grab-ready');
+        scroller?.classList.remove('panning');
     }
+
     node.addEventListener('pointerdown', event => {
         if (event.button !== 0 || gesture || !dropped) return;
         ignoreClick = false;
-        gesture = {id:event.pointerId,x:event.clientX,y:event.clientY};
+        gesture = {id:event.pointerId,x:event.clientX,y:event.clientY,scroll:scroller?.scrollLeft, mode:scroller ? 'pending' : 'drag'};
+        if (scroller) gesture.timer = setTimeout(() => {
+            if (gesture?.mode !== 'pending') return;
+            gesture.mode = 'held';
+            ignoreClick = true;
+            node.classList.add('grab-ready');
+        },holdMs);
         node.setPointerCapture(event.pointerId);
     });
     node.addEventListener('pointermove', event => {
         const drag = gesture;
         if (!drag || drag.id !== event.pointerId) return;
-        if (!drag.ghost && Math.hypot(event.clientX-drag.x,event.clientY-drag.y) < 10) return;
-        const point = {x:event.clientX,y:event.clientY};
+        const dx = event.clientX-drag.x;
+        const dy = event.clientY-drag.y;
+        if (!drag.ghost && drag.mode !== 'pan' && Math.hypot(dx,dy) < threshold) return;
+        if (drag.mode === 'pending') {
+            clearTimeout(drag.timer);
+            drag.mode = 'pan';
+            ignoreClick = true;
+            scroller.classList.add('panning');
+        }
+        if (drag.mode === 'pan') {
+            scroller.scrollLeft = drag.scroll-dx;
+            return;
+        }
         if (!drag.ghost) {
             drag.ghost = node.cloneNode(true);
             drag.ghost.removeAttribute('id');
@@ -26,11 +53,22 @@ export function gestures(node, activate, dropped) {
             drag.ghost.setAttribute('aria-hidden','true');
             document.body.append(drag.ghost);
         }
+        const {clientX:x,clientY:y} = event;
         if (drag.frame) cancelAnimationFrame(drag.frame);
-        drag.frame = requestAnimationFrame(() => {
-            drag.ghost.style.left = `${point.x-drag.ghost.offsetWidth/2}px`;
-            drag.ghost.style.top = `${point.y-drag.ghost.offsetHeight/2}px`;
-            const target = document.elementFromPoint(point.x,point.y)?.closest('#hand .card');
+        drag.frame = requestAnimationFrame(function position() {
+            if (scroller) {
+                const rect = scroller.getBoundingClientRect();
+                const edge = Math.min(36,rect.width/8);
+                if (y >= rect.top && y <= rect.bottom) {
+                    const shift = x < rect.left+edge ? -12 : x > rect.right-edge ? 12 : 0;
+                    const prior = scroller.scrollLeft;
+                    scroller.scrollLeft += shift;
+                    if (scroller.scrollLeft !== prior) drag.frame = requestAnimationFrame(position);
+                }
+            }
+            drag.ghost.style.left = x+'px';
+            drag.ghost.style.top = y+'px';
+            const target = document.elementFromPoint(x,y)?.closest('#hand .card');
             if (drag.mark !== target) {
                 drag.mark?.classList.remove('insertion');
                 target?.classList.add('insertion');
@@ -40,20 +78,18 @@ export function gestures(node, activate, dropped) {
     });
     node.addEventListener('pointerup', event => {
         if (!gesture || gesture.id !== event.pointerId) return;
-        if (gesture.ghost) {
-            ignoreClick = true;
-            const target = document.elementFromPoint(event.clientX,event.clientY);
-            cancel();
-            dropped(target);
-        } else {
-            cancel();
-        }
+        const wasDragging = Boolean(gesture.ghost);
+        const target = wasDragging ? document.elementFromPoint(event.clientX,event.clientY) : null;
+        ignoreClick ||= wasDragging;
+        cancel();
+        if (wasDragging) dropped(target);
     });
     node.addEventListener('pointercancel',cancel);
     node.addEventListener('lostpointercapture',cancel);
+    node.addEventListener('contextmenu',event => { if (scroller && gesture) event.preventDefault(); });
     node.addEventListener('click', event => {
         if (ignoreClick && event.detail !== 0) { ignoreClick = false; return; }
-        activate(event.pointerType || (event.detail ? 'mouse' : 'keyboard'));
+        activate(event.pointerType || (event.detail ? 'mouse' : 'keyboard'),event);
     });
     return cancel;
 }

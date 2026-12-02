@@ -22,7 +22,7 @@ export function store(key, value) {
 export const defaults = {
     version:1, theme:'system', size:'normal', contrast:false, motion:'system', sound:false,
     volume:.6, vibration:false, confirm:false, double:true, delay:300, order:'manual',
-    text:'normal', guides:true, deck:'default',
+    text:'normal', guides:true, deck:'default', back:'green',
 };
 export let preferences = {...defaults};
 const saved = read('carioca-preferences', {});
@@ -31,6 +31,7 @@ const options = {
     theme:['Tema',{system:'Sistema',dark:'Oscuro',light:'Claro'}],
     size:['Tamaño de cartas',{small:'Pequeño',normal:'Normal',large:'Grande'}],
     contrast:['Cartas de alto contraste',true],
+    back:['Color del reverso',{green:'Verde',red:'Rojo',blue:'Azul',orange:'Naranja'}],
     motion:['Animaciones',{system:'Sistema',full:'Completas',reduced:'Reducidas',off:'Desactivadas'}],
     sound:['Sonidos',true], volume:['Volumen',[0,1,.05]], vibration:['Vibración',true],
     confirm:['Confirmar descarte',true], double:['Doble toque o clic',true],
@@ -59,6 +60,8 @@ export function control(label, value, spec) {
     return [wrap,input];
 }
 export function preferenceEditor(decks, refresh) {
+    if (preferences.deck === 'contrast') { preferences.deck = 'default'; preferences.contrast = true; }
+    if (!Object.hasOwn(decks,preferences.deck)) preferences.deck = 'default';
     const apply = () => {
         const root = document.documentElement;
         for (const key of ['theme','size','motion','text']) root.dataset[key] = preferences[key];
@@ -85,20 +88,34 @@ export const ranks = ['A','2','3','4','5','6','7','8','9','10','J','Q','K','JOKE
 const symbols = {H:'♥',D:'♦',C:'♣',S:'♠','':'★'};
 const suits = {H:'corazones',D:'diamantes',C:'tréboles',S:'picas'};
 export const cardName = card => card.rank === 'JOKER' ? 'Joker' : `${card.rank} de ${suits[card.suit]}${card.wild ? ', comodín' : ''}`;
-const packages = {};
+const packages = Object.create(null);
 export async function getDecks() {
     const response = await fetch('/decks.php');
     Object.assign(packages,await response.json());
-    return {...Object.fromEntries(Object.entries(packages).map(([id, pack]) => [id,pack.name])), contrast:'Alto contraste'};
+    return {...Object.fromEntries(Object.entries(packages).map(([id, pack]) => [id,pack.name]))};
+}
+export function backImage() {
+    const pack = packages[preferences.deck] ?? packages.default;
+    const builtin = packages.default;
+    const color = preferences.back;
+    if (preferences.contrast) {
+        const alt = pack?.contrast_backs?.[color] ?? (pack === builtin ? builtin?.contrast_backs?.[color] : null);
+        if (alt) return alt;
+    }
+    return pack?.backs?.[color] ?? (pack === builtin ? null : pack?.back)
+        ?? (preferences.contrast ? builtin?.contrast_backs?.[color] : null)
+        ?? builtin?.backs?.[color] ?? pack?.back ?? builtin?.back;
 }
 export function paintCard(node, card, back = false) {
     node.classList.remove('red','blue','green');
     node.replaceChildren();
     if (!card && !back) return;
     const pack = packages[preferences.deck] ?? packages.default;
-    const contrast = preferences.contrast || preferences.deck === 'contrast';
+    const contrast = preferences.contrast;
     const key = card && card.rank + card.suit;
-    const path = back ? pack?.back : !contrast && pack?.faces[key];
+    const joker = card?.rank === 'JOKER' ? 'HSDC'[(card.id-1)%4] : null;
+    const path = back ? backImage() : (contrast ? pack?.contrast?.[key] : null)
+        ?? (joker ? pack?.jokers?.[joker] : null) ?? pack?.faces?.[key];
     if (card) {
         const color = {H:'red',D:contrast ? 'blue' : 'red',C:contrast ? 'green' : '',S:''}[card.suit];
         if (color) node.classList.add(color);
