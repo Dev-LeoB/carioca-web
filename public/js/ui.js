@@ -22,12 +22,13 @@ export function store(key, value) {
 export const defaults = {
     version:1, theme:'system', size:'normal', contrast:false, motion:'system', sound:false,
     volume:.6, vibration:false, confirm:false, double:true, delay:300, order:'manual',
-    text:'normal', guides:true, deck:'default', back:'green',
+    text:'normal', guides:true, deck:'default', back:'green', handButtons:false,
 };
 export let preferences = {...defaults};
 const saved = read('carioca-preferences', {});
 if (saved?.version === 1) preferences = {...defaults,...saved};
 const options = {
+    handButtons:['Flechas de la mano',true],
     theme:['Tema',{system:'Sistema',dark:'Oscuro',light:'Claro'}],
     size:['Tamaño de cartas',{small:'Pequeño',normal:'Normal',large:'Grande'}],
     contrast:['Cartas de alto contraste',true],
@@ -70,14 +71,27 @@ export function preferenceEditor(decks, refresh) {
     };
     const render = () => {
         const all = {...options, deck:['Baraja',decks]};
-        $('preferences').replaceChildren(...Object.entries(all).map(([key,[label,spec]]) => {
-            const [wrap,input] = control(label,preferences[key],spec);
-            input.onchange = () => {
-                if (!input.checkValidity()) return;
-                preferences[key] = spec === true ? input.checked : Array.isArray(spec) ? input.valueAsNumber : input.value;
-                apply();
-            };
-            return wrap;
+        const categories = {
+            'Apariencia':['theme','size','text','deck','back','contrast'],
+            'Controles':['order','handButtons','confirm','double','delay','guides'],
+            'Animación y sonido':['motion','sound','volume','vibration'],
+        };
+        $('preferences').replaceChildren(...Object.entries(categories).map(([title,keys],index) => {
+            const section = element('details','','settings-category');
+            section.name = 'settings-category';
+            section.open = index === 0;
+            section.append(element('summary',title));
+            for (const key of keys) {
+                const [label,spec] = all[key];
+                const [wrap,input] = control(label,preferences[key],spec);
+                input.onchange = () => {
+                    if (!input.checkValidity()) return;
+                    preferences[key] = spec === true ? input.checked : Array.isArray(spec) ? input.valueAsNumber : input.value;
+                    apply();
+                };
+                section.append(wrap);
+            }
+            return section;
         }));
     };
     $('reset').onclick = () => { preferences = {...defaults}; render(); apply(); };

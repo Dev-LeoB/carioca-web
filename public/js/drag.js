@@ -38,9 +38,9 @@ export function gestures(node, activate, dropped, scroller = null) {
         if (!drag.ghost && drag.mode !== 'pan' && Math.hypot(dx,dy) < threshold) return;
         if (drag.mode === 'pending') {
             clearTimeout(drag.timer);
-            drag.mode = 'pan';
+            drag.mode = dy < 0 && -dy > Math.abs(dx) ? 'drag' : 'pan';
             ignoreClick = true;
-            scroller.classList.add('panning');
+            if (drag.mode === 'pan') scroller.classList.add('panning');
         }
         if (drag.mode === 'pan') {
             scroller.scrollLeft = drag.scroll-dx;

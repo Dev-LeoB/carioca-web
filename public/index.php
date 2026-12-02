@@ -11,7 +11,7 @@
 <body>
 <header class="top">
     <a class="brand" href="/" aria-label="Carioca, inicio"><span aria-hidden="true">♠</span> Carioca</a>
-    <nav aria-label="Opciones">
+    <nav id="table-options" aria-label="Opciones">
         <button id="score-button" class="nav-button" aria-label="Puntos" data-tooltip="Puntos" hidden><span aria-hidden="true">☷</span></button>
         <button id="help-button" class="nav-button" aria-label="Ayuda" data-tooltip="Ayuda"><span aria-hidden="true">?</span></button>
         <button id="settings-button" class="nav-button" aria-label="Ajustes" data-tooltip="Ajustes"><span aria-hidden="true">⚙</span></button>
@@ -59,21 +59,26 @@
     <section id="table" hidden aria-label="Mesa de Carioca">
         <div class="table-status">
             <div id="round-label"></div>
+            <button id="options-toggle" type="button" aria-label="Opciones de partida" aria-controls="table-options" aria-expanded="false">☰</button>
             <h1 id="contract"></h1>
             <p id="turn-label" aria-live="polite"></p>
         </div>
-        <div class="felt">
-            <div id="opponents" aria-label="Rivales"></div>
-            <div id="public-melds" class="groups" aria-label="Combinaciones de rivales"></div>
-            <div class="piles">
-                <div><button id="deck" class="card pile" aria-label="Mazo de robo"></button><span id="deck-label"></span></div>
-                <div><button id="discard" class="card pile" aria-label="Descarte"></button><span>Descarte</span></div>
+        <div id="board-shell">
+            <p id="last-play" aria-live="polite" hidden></p>
+            <div id="felt" class="felt" tabindex="0" aria-label="Tablero de juego">
+                <div id="opponents" aria-label="Rivales"></div>
+                <div id="public-melds" class="groups" aria-label="Combinaciones de rivales"></div>
+                <div class="piles">
+                    <div><button id="deck" class="card pile" aria-label="Mazo de robo"></button><span id="deck-label"></span></div>
+                    <div><button id="discard" class="card pile" aria-label="Descarte"></button><span>Descarte</span></div>
+                </div>
+                <div id="own-melds" class="groups" aria-label="Tus combinaciones"></div>
             </div>
-            <div id="own-melds" class="groups" aria-label="Tus combinaciones"></div>
+            <button id="board-more" type="button" aria-controls="felt" hidden>Más abajo ↓</button>
         </div>
         <div class="hand-zone">
             <div class="hand-head"><div class="hand-identity"><span id="hand-avatar" class="avatar" aria-hidden="true"></span><span id="hand-label">Tu mano</span></div>
-                <div>
+                <div id="hand-buttons" hidden>
                     <button id="scroll-left" aria-label="Ver cartas anteriores" hidden>«</button>
                     <button id="scroll-right" aria-label="Ver cartas siguientes" hidden>»</button>
                     <button id="move-left" title="Mover la carta seleccionada hacia la izquierda" aria-label="Mover carta a la izquierda">‹</button>
@@ -100,7 +105,7 @@
         <h2>Cómo jugar</h2>
         <p>En tu turno, elige el mazo o el descarte y pulsa Robar. Junta los grupos que pide la ronda y bájalos todos juntos con Selección múltiple.</p>
         <p>En turnos posteriores a tu bajada, puedes agregar cartas a grupos compatibles. Selecciona una carta y el grupo de destino. El doble toque agrega la carta al primer grupo compatible o la descarta si no encaja. Usa Terminar turno para descartar explícitamente.</p>
-        <p>Arrastra la mano para recorrerla. Mantén presionada una carta antes de arrastrarla para moverla. En selección múltiple, el primer toque amplía y el segundo añade o retira la carta. Usa Tab y las flechas para recorrer las cartas, Enter o Espacio para seleccionar y Escape para cancelar. Gana la ronda quien vacía su mano. El menor total de puntos gana la partida.</p>
+        <p>Arrastra hacia un lado para recorrer la mano o hacia arriba para mover una carta al tablero. Mantén presionada una carta antes de arrastrarla para reordenarla. En selección múltiple, el primer toque amplía y el segundo añade o retira la carta. Usa Tab y las flechas para recorrer las cartas, Enter o Espacio para seleccionar y Escape para cancelar. Gana la ronda quien vacía su mano. El menor total de puntos gana la partida.</p>
         <button class="primary">Cerrar</button>
     </form>
 </dialog>

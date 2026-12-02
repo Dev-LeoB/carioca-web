@@ -1,6 +1,7 @@
 import {$, element, button, read, store, preferences, preferenceEditor, getDecks, cardNode, cardName, paintCard, backImage, ranks} from './ui.js';
 import {request, actionId} from './network.js';
 import {gestures} from './drag.js';
+import {handLayout} from './hand-layout.js';
 import {animateEvent} from './animations.js';
 import {describe, editRules} from './rules-editor.js';
 
@@ -9,12 +10,14 @@ let state, catalog, busy = false, polling = false, timer, lastAction, alertTimer
 let selection = new Set(), single = null, multiple = false, peek = null, source = null, destination = null;
 let preview = [], validation = '', validationKey = '', hintKey = '', hints, cue, cards = new Map(), order = [];
 let tableKey = '', lobbyKey = '', lastResult = '', gestureCancels = [];
+let recentCards = new Set(), playTimer;
 const mkpath = route => 'rooms/'+state.id+'/'+route;
 const current = () => state?.status === 'playing' && state.game.turn === state.you && !state.players.find(p => p.id === state.you).out;
 const playable = () => current() && state.game.phase === 'playing' && !busy;
 const canDraw = () => current() && state.game.phase === 'awaiting_draw' && !busy;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const motion = () => preferences.motion === 'full' || (preferences.motion === 'system' && !reduced.matches);
+const layout = handLayout($('hand'),motion);
 let audioManifest = {}, audioVolume = 1, audioUnlocked = false;
 fetch('/assets/sounds/manifest.json').then(r => r.json()).then(manifest => {
     audioManifest = manifest.events;
@@ -47,15 +50,17 @@ function clearSelection() {
     validationKey = validation = '';
     preview = [];
 }
-function ingest(view) {
+function ingest(view, events = []) {
     if (state && view.id === state.id && view.version < state.version) return;
     const old = state?.game, updated = view.game;
+    const sameRound = state?.id === view.id && old?.round === updated?.round;
     if (state?.id !== view.id || old?.round !== updated?.round || old?.turn !== updated?.turn || old?.phase !== updated?.phase) {
         gestureCancels.forEach(cancel => cancel());
         for (const item of cards.values()) item.cancel();
         clearSelection();
     }
-    if (old?.round !== updated?.round || state?.id !== view.id) {
+    if (!sameRound) {
+        clearRecentPlay();
         for (const item of cards.values()) item.cancel();
         cards.clear();
         $('hand').replaceChildren();
@@ -66,7 +71,11 @@ function ingest(view) {
     selection = new Set([...selection].filter(id => ids.has(id)));
     if (!ids.has(single)) single = null;
     state = view;
+    if (current() && updated.phase === 'awaiting_draw' && source === null) source = 'deck';
+    const played = sameRound && old && updated ? recordPlay(old,updated,events) : null;
     render();
+    if (played) revealPlay(played);
+    updateBoardOverflow();
     if (updated?.phase === 'round_finished') {
         const key = view.id + ':' + updated.round + ':' + updated.results.length;
         if (lastResult !== key) {
@@ -93,7 +102,7 @@ async function poll() {
         if (state?.id !== id || busy) return;
         const hadFailure = failures > 0;
         failures = 0;
-        ingest(next.state);
+        ingest(next.state,next.reset ? [] : next.events);
         if (hadFailure) notify('Conexión recuperada.');
         if (!next.reset && !hadFailure && !document.hidden) feedback(next.events);
     } catch (error) {
@@ -127,7 +136,7 @@ async function mutate(route, payload = {}, type) {
         if (route === 'leave') closeRoom();
         else {
             clearSelection();
-            ingest(view);
+            ingest(view,view.event ? [view.event] : []);
             feedback([view.event ?? {type:type === 'next_round' ? 'round_started' : type ?? route,source:payload.source}]);
         }
     } finally {
@@ -143,6 +152,7 @@ const perform = (route,payload,type) => mutate(route,payload,type).catch(error =
 });
 function closeRoom() {
     state = undefined;
+    clearRecentPlay();
     clearSelection();
     hints = null;
     hintKey = tableKey = lobbyKey = lastResult = '';
@@ -188,11 +198,11 @@ function revealInspection() {
     const hand = $('hand');
     const focus = hand.querySelector('.inspected');
     if (!focus) return;
-    const rect = hand.getBoundingClientRect();
-    const left = (focus.previousElementSibling ?? focus).getBoundingClientRect().left-4;
-    const right = (focus.nextElementSibling ?? focus).getBoundingClientRect().right+4;
-    if (right > rect.right) hand.scrollLeft += right-rect.right;
-    else if (left < rect.left) hand.scrollLeft -= rect.left-left;
+    const left = (focus.previousElementSibling ?? focus).offsetLeft-4;
+    const rightNode = focus.nextElementSibling ?? focus;
+    const right = rightNode.offsetLeft+rightNode.offsetWidth+4;
+    if (right > hand.scrollLeft+hand.clientWidth) hand.scrollLeft = right-hand.clientWidth;
+    if (left < hand.scrollLeft) hand.scrollLeft = left;
 }
 function isDouble(id) {
     const time = performance.now();
@@ -257,7 +267,7 @@ function renderHand(repaint = false) {
         return preferences.order === 'rank' ? rank || suit : suit || rank;
     });
     const container = $('hand');
-    const before = new Map([...container.children].map(node => [node,node.offsetLeft]));
+    const before = layout.positions();
     ordered.forEach((id,index) => {
         let item = cards.get(id);
         const card = byId.get(id);
@@ -271,10 +281,7 @@ function renderHand(repaint = false) {
         }
         if (container.children[index] !== item.node) container.insertBefore(item.node,container.children[index] ?? null);
     });
-    if (motion()) for (const node of container.children) {
-        const delta = (before.get(node) ?? node.offsetLeft)-node.offsetLeft;
-        if (delta) node.animate([{translate:delta+'px 0'},{translate:'0 0'}],{duration:180});
-    }
+    layout.arrange(before);
     const label = `Tu mano · ${hand.length}`;
     if ($('hand-label').textContent !== label) $('hand-label').textContent = label;
     revealHandScroll();
@@ -282,20 +289,17 @@ function renderHand(repaint = false) {
 function renderSelection() {
     const hand = $('hand');
     const focus = cards.get(multiple ? peek : single)?.node;
-    const left = focus?.previousElementSibling;
-    const right = focus?.nextElementSibling;
-    const after = right?.nextElementSibling;
+    const before = layout.positions();
     for (const [id,{node}] of cards) {
         const selected = multiple ? selection.has(id) : single === id;
         node.classList.toggle('selected',selected);
         node.setAttribute('aria-pressed',selected);
         node.classList.toggle('inspected',node === focus);
         node.classList.toggle('lifted',multiple && selected);
-        node.classList.toggle('full-slot',node === focus || node === right || node === after);
-        node.classList.toggle('adjacent',node === left || node === right);
         node.classList.toggle('hint',!!hints?.ids.has(id));
     }
     hand.classList.toggle('has-inspection',Boolean(focus));
+    layout.arrange(before);
     revealHandScroll();
     for (const id of ['deck','discard']) {
         $(id).classList.toggle('selected',source === id);
@@ -385,7 +389,7 @@ function renderActions() {
             validation || 'Toca una carta dos veces para añadirla a la jugada.';
     } else if (current() && game.phase === 'awaiting_draw') {
         actions.push(['Robar carta',() => draw(source),!source || busy,'primary']);
-        note = 'Selecciona el mazo o el descarte.';
+        note = source === 'deck' ? 'Mazo seleccionado. Puedes elegir el descarte.' : 'Selecciona el mazo o el descarte.';
     } else if (current()) {
         actions.push(destination
             ? ['Agregar',() => add(single,destination),busy,'primary']
@@ -430,7 +434,12 @@ function renderGroups() {
         },false,'group');
         node.dataset.group = group.id;
         node.setAttribute('aria-label',`${describe([group.type])} de ${owner.name}: ${group.cards.map(cardName).join(', ')}`);
-        node.append(...group.cards.map(card => cardNode(card,'span')));
+        node.append(...group.cards.map(card => {
+            const visual = cardNode(card,'span');
+            visual.dataset.playedCard = card.id;
+            visual.classList.toggle('recent-card',recentCards.has(card.id));
+            return visual;
+        }));
         const target = group.owner === state.you ? own : others;
         target.push(node);
     }
@@ -474,13 +483,20 @@ function renderTable(repaint) {
                     fan.append(image);
                 }
             }
-            node.append(element('span',p.icon,'avatar'),element('strong',p.name),fan,element('small',p.out ? 'Fuera de ronda' : `${p.remaining} cartas${p.connected ? '' : ' · '+p.seconds+' s'}`));
+            const count = element('small',p.out ? 'Fuera de ronda' : String(p.remaining));
+            if (!p.out) {
+                count.setAttribute('aria-label',p.remaining+' cartas'+(p.connected ? '' : ' · '+p.seconds+' segundos'));
+                count.append(element('span',' cartas','count-unit'));
+                if (!p.connected) count.append(' · '+p.seconds+' s');
+            }
+            node.append(element('span',p.icon,'avatar'),element('strong',p.name),fan,count);
             if (active && p.id === game.turn) node.append(element('span','En turno','turn-tag'));
             return node;
         }));
         if (repaint || !tableKey || cue?.version !== state.version) {
             paintCard($('deck'),null,game.deckCount > 0);
             paintCard($('discard'),game.discard);
+            $('discard').classList.toggle('recent-card',recentCards.has(game.discard?.id));
             $('discard').setAttribute('aria-label',game.discard ? 'Descarte · '+cardName(game.discard) : 'Descarte vacío');
             $('deck-label').textContent = 'Mazo · '+game.deckCount;
             renderGroups();
@@ -606,12 +622,13 @@ for (const [id,direction] of [['scroll-left',-1],['scroll-right',1]]) {
 }
 const revealHandScroll = () => {
     const hand = $('hand');
+    $('hand-buttons').hidden = !preferences.handButtons;
     $('scroll-left').hidden = $('scroll-right').hidden = hand.scrollWidth <= hand.clientWidth+1;
     $('scroll-left').disabled = hand.scrollLeft <= 1;
     $('scroll-right').disabled = hand.scrollLeft+hand.clientWidth >= hand.scrollWidth-1;
 };
 $('hand').addEventListener('scroll',revealHandScroll,{passive:true});
-new ResizeObserver(revealHandScroll).observe($('hand'));
+new ResizeObserver(() => { layout.arrange(); revealHandScroll(); }).observe($('hand'));
 for (const [id,direction] of [['move-left',-1],['move-right',1]]) {
     $(id).onclick = () => {
         const card = multiple ? peek : single;
@@ -630,12 +647,14 @@ $('hand').onkeydown = event => {
 document.addEventListener('keydown',event => {
     if (event.key === 'Escape' && state?.game && !document.querySelector('dialog[open]')) {
         clearSelection();
+        if (canDraw()) source = 'deck';
         renderSelection();
     }
 });
 $('table').addEventListener('click',event => {
     if (!event.target.closest('button,select,label,#hand') && (single || source)) {
         clearSelection();
+        if (canDraw()) source = 'deck';
         renderSelection();
     }
 });
@@ -715,3 +734,85 @@ for (const node of document.querySelectorAll('.nav-button')) {
         }
     },true);
 }
+
+function clearRecentPlay() {
+    clearTimeout(playTimer);
+    recentCards.clear();
+    $('last-play').hidden = true;
+    document.querySelectorAll('.recent-card').forEach(node => node.classList.remove('recent-card'));
+}
+
+function recordPlay(previous, next, events) {
+    const oldCards = new Set(previous.melds.flatMap(group => group.cards.map(card => card.id)));
+    const added = next.melds.flatMap(group => group.cards.filter(card => !oldCards.has(card.id)));
+    const event = events.findLast(item => added.length ? ['meld','add_to_meld'].includes(item.type) : item.type === 'discard');
+    const discarded = event?.type === 'discard' ? event.card : null;
+    const played = discarded ? [discarded] : added;
+    if (!played.length) return null;
+
+    clearRecentPlay();
+    recentCards = new Set(played.map(card => card.id));
+    const player = state.players.find(item => item.id === (event?.player ?? previous.turn));
+    const actor = player?.id === state.you ? (discarded ? 'Descartaste' : 'Jugaste') :
+        (player?.name ?? 'Jugador') + (discarded ? ' descartó' : ' jugó');
+    const brief = played.slice(0,4).map(card => card.rank === 'JOKER' ? 'Joker' : card.rank+({H:'♥',D:'♦',C:'♣',S:'♠'}[card.suit]));
+    const remaining = played.length-brief.length;
+    const label = $('last-play');
+    label.textContent = actor+' · '+brief.join(' ') + (remaining ? ' +'+remaining : '');
+    label.hidden = false;
+    playTimer = setTimeout(() => { clearRecentPlay(); updateBoardOverflow(); },6500);
+    return {discarded:Boolean(discarded), cards:recentCards};
+}
+
+function revealPlay(play) {
+    const board = $('felt');
+    const lastCard = [...board.querySelectorAll('[data-played-card]')].find(node => play.cards.has(Number(node.dataset.playedCard)));
+    const target = play.discarded ? $('discard') : lastCard;
+    if (!target) return;
+    target.classList.add('recent-card');
+    const area = board.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
+    const shift = rect.top < area.top ? rect.top-area.top-8 : rect.bottom > area.bottom ? rect.bottom-area.bottom+8 : 0;
+    if (shift) board.scrollBy({top:shift,behavior:motion() ? 'smooth' : 'instant'});
+    const row = target.closest('.groups');
+    if (row) {
+        const strip = row.getBoundingClientRect();
+        const lateral = rect.left < strip.left ? rect.left-strip.left-5 : rect.right > strip.right ? rect.right-strip.right+5 : 0;
+        if (lateral) row.scrollBy({left:lateral,behavior:motion() ? 'smooth' : 'instant'});
+    }
+}
+
+function updateBoardOverflow() {
+    const board = $('felt');
+    const below = board.scrollHeight-board.scrollTop-board.clientHeight > 5;
+    $('board-more').hidden = !board.clientHeight || !below;
+}
+
+const board = $('felt');
+board.addEventListener('scroll',updateBoardOverflow,{passive:true});
+new ResizeObserver(updateBoardOverflow).observe(board);
+$('board-more').onclick = () => {
+    board.scrollBy({top:board.clientHeight*.8,behavior:motion() ? 'smooth' : 'instant'});
+    board.focus({preventScroll:true});
+};
+
+const optionsToggle = $('options-toggle');
+function tableOptions(open, focus = false) {
+    const top = document.querySelector('.top');
+    top.classList.toggle('show-table-options',open);
+    optionsToggle.setAttribute('aria-expanded',String(open));
+    if (focus) (open ? $('score-button') : optionsToggle).focus();
+}
+optionsToggle.onclick = () => tableOptions(optionsToggle.getAttribute('aria-expanded') === 'false',true);
+for (const id of ['scores','help','settings']) $(id).addEventListener('close',() => {
+    if (optionsToggle.getClientRects().length && document.activeElement === document.body) optionsToggle.focus();
+});
+$('table-options').addEventListener('click',event => {
+    if (event.target.closest('button')) tableOptions(false);
+});
+document.addEventListener('pointerdown',event => {
+    if (!event.target.closest('.top,#options-toggle')) tableOptions(false);
+});
+document.addEventListener('keydown',event => {
+    if (event.key === 'Escape' && optionsToggle.getAttribute('aria-expanded') === 'true') tableOptions(false,true);
+});

@@ -97,9 +97,6 @@ h1,h2,p { margin-top:0 }
 .hand-zone { margin-top:.45rem; border-radius:.7rem }
 .hand-head { display:flex; align-items:center; justify-content:space-between; padding:.1rem .3rem }
 #hand { display:flex; padding:1rem .5rem .65rem; align-items:center; min-height:calc(var(--card) * 1.42 + 1.65rem); overflow-x:auto }
-#hand .card + .card { margin-left:calc(var(--card) * -.32) }
-#hand .card.selected, #hand .card.peek { transform:translateY(-.45rem) }
-#hand .card.peek { z-index:4 }
 #hand .insertion { outline:3px solid #ffe099 }
 #actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.35rem; padding-bottom:.5rem }
 #action-note,#message,#choice { text-align:center; min-height:1.25rem; margin:.25rem 0 .55rem }
@@ -157,14 +154,12 @@ body:has(#table:not([hidden])) main { display:flex; flex:1; min-height:0 }
 .hand-head { gap:.25rem }
 .hand-head button { min-height:36px }
 .hand-identity { display:flex; align-items:center; gap:.45rem }
-#hand { height:calc(var(--card) * 1.8 + .6rem); padding:0 .45rem .45rem; min-height:0; align-items:flex-end; overscroll-behavior-x:contain; }
-#hand .card + .card { margin-left:calc(var(--card) * -.68) }
+#hand { height:calc(var(--card) * 1.8 + .6rem); position:relative; padding:0 .45rem .45rem var(--hand-start,.45rem); min-height:0; align-items:flex-end; overscroll-behavior-x:contain; }
+#hand .card + .card { margin-left:var(--card-margin,calc(var(--card) * -.68)) }
 #hand .card.inspected { width:calc(var(--card) * 1.2); transform:none; z-index:8; margin-bottom:0 }
-#hand .card.lifted { transform:translateY(calc(var(--card) * -.24)); z-index:3; box-shadow:0 0 .55rem #7ccaff }
+#hand .card.lifted { transform:translateY(-.7rem); z-index:auto; box-shadow:inset 0 0 0 3px var(--blue) }
 #hand .card.lifted.inspected { z-index:8 }
 #hand .card.selected:not(.lifted):not(.inspected) { transform:none }
-#hand .card.adjacent { z-index:7 }
-#hand .card.full-slot { margin-left:.25rem }
 #hand .card:first-child { margin-left:0 }
 #hand .card:focus-visible:not(.selected):not(.inspected) { transform:none }
 #hand .card.grab-ready,.drag-ghost { cursor:grabbing; box-shadow:0 0 0 3px var(--accent) }
@@ -225,8 +220,60 @@ body:has(#table:not([hidden])) main { display:flex; flex:1; min-height:0 }
     #table { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); grid-template-rows:auto minmax(0,1fr); gap:.35rem .65rem; }
     .table-status { grid-column:1/-1 }
     .hand-zone { align-self:end; margin:0 }
-    .felt { height:100% }
+    #board-shell { min-height:0 }
     #hand { --card:min(5.5rem,21dvh) }
     :root[data-size=small] #hand { --card:min(4.6rem,18dvh) }
     :root[data-size=large] #hand { --card:min(6.5rem,23dvh) }
+}
+
+#hand .card { transform-origin:left bottom; transition:transform var(--speed) ease, box-shadow var(--speed) ease }
+#hand .card.lifted::after {
+    content:''; position:absolute; inset:0; border:2px solid #55a7ed; border-radius:inherit; pointer-events:none;
+}
+@media (any-hover:hover) {
+    #hand:not(.has-inspection,.panning) .card[data-wave="0"]:not(.lifted) { transform:translateY(-.75rem) scale(1.045); z-index:2 }
+    #hand:not(.has-inspection,.panning) .card[data-wave="1"]:not(.lifted) { transform:translateY(-.4rem) scale(1.02) }
+    #hand:not(.has-inspection,.panning) .card[data-wave="2"]:not(.lifted) { transform:translateY(-.15rem) }
+}
+#board-shell { position:relative; display:flex; flex:1; flex-direction:column; min-width:0; min-height:0 }
+#board-shell .felt { position:relative; flex:1; align-content:safe center }
+#last-play {
+    position:absolute; z-index:12; left:50%; top:.35rem; transform:translateX(-50%);
+    margin:0; padding:.2rem .55rem; background:#132d24; color:#ffe4a4;
+    border:1px solid #d6ae60; border-radius:.45rem; font-size:.84rem; font-weight:700;
+    pointer-events:none; text-align:center; max-width:95%; width:max-content; overflow-wrap:anywhere;
+}
+.recent-card { outline:2px solid #ffd682; outline-offset:-2px; box-shadow:0 0 .35rem #ffd682 }
+#board-more {
+    position:absolute; z-index:12; inset:auto .35rem .35rem auto; padding:.22rem .5rem;
+    background:#f3d388; color:#291f0c; min-height:36px; font-size:.8rem; font-weight:750;
+}
+#options-toggle { display:none }
+.settings-category { border-bottom:1px solid var(--line); padding:.55rem 0 }
+.settings-category summary { padding:.4rem 0; font-weight:700 }
+@media (orientation:portrait) and (max-width:700px) {
+    body:has(#table:not([hidden])) .top { display:none }
+    body:has(#table:not([hidden])) .top.show-table-options {
+        display:block; position:fixed; z-index:25; top:3.25rem; right:.75rem;
+        padding:.4rem; border:1px solid var(--line); border-radius:.7rem; background:var(--panel);
+    }
+    body:has(#table:not([hidden])) .top .brand { display:none }
+    #table { padding-top:.22rem }
+    .table-status { display:grid; grid-template-columns:minmax(0,1fr) auto 44px; grid-template-rows:auto auto; align-items:center; gap:0 .35rem; margin-bottom:.22rem; text-align:left }
+    #round-label { grid-column:2; grid-row:1/3; font-size:.75rem }
+    #contract { grid-column:1; grid-row:1; font-size:1.13rem; margin:0 }
+    #turn-label, #turn-label.live-turn { grid-column:1; grid-row:2; justify-self:start; font-size:.78rem; margin:.13rem 0; padding:.12rem .33rem }
+    #options-toggle { display:block; grid-column:3; grid-row:1/3; padding:0; font-size:1.15rem }
+    .hand-head:has(#hand-buttons[hidden]) { display:none }
+    .hand-identity, .rival .avatar, .rival .backs, .rival .backs:has(img), .rival .count-unit, .rival .turn-tag { display:none }
+    .rival { display:flex; align-items:center; justify-content:center; gap:.3rem; padding:.18rem .25rem; line-height:1.1 }
+    .rival strong { font-size:.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+    .rival small { flex:none; color:#ffe4a4; font-weight:700 }
+    .felt { padding:.42rem; gap:.35rem }
+    #board-shell .felt:has(.group) { align-content:start; padding-top:1.7rem }
+    .piles { gap:.75rem }
+    .piles .card { width:3.05rem }
+    .piles span { font-size:.78rem }
+    .hand-zone { margin-top:.18rem }
+    #action-note { font-size:.78rem }
 }
