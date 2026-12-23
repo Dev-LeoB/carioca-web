@@ -4,9 +4,9 @@ export function describe(groups) {
     const counts = Object.groupBy ? Object.groupBy(groups, value => value) : groups.reduce((map,key) => ((map[key] ??= []).push(key),map),{});
     return Object.entries(counts).map(([type,list]) => type === 'royal' ? types[type] : `${list.length} ${list.length === 1 ? types[type].toLowerCase() : type === 'trio' ? 'tríos' : 'escalas'}`).join(' + ');
 }
-function fieldset(title) {
-    const node = element('fieldset');
-    node.append(element('legend',title));
+function section(title) {
+    const node = element('details');
+    node.append(element('summary',title));
     return node;
 }
 export function editRules(rules, catalog, save) {
@@ -20,23 +20,25 @@ export function editRules(rules, catalog, save) {
             object[key] = spec === true ? input.checked : Array.isArray(spec) ? (input.value === '' ? null : input.valueAsNumber) : (Number.isNaN(+input.value) ? input.value : +input.value);
         };
     }
-    const lobby = fieldset('Sala');
-    field(lobby,draft,'capacity','Capacidad',[2,6,1]);
-    field(lobby,draft,'seconds','Segundos para volver',[10,900,1]);
-    field(lobby,draft,'penalty','Penalización mínima',[0,1000,1]);
-    field(lobby,draft,'guides','Permitir guías',true);
-    const mods = fieldset('Reglas adicionales');
+    const lobby = section('Jugadores');
+    lobby.open = true;
+    field(lobby,draft,'capacity','Máximo de jugadores',[2,6,1]);
+    field(lobby,draft,'seconds','Plazo para reconectarse (s)',[10,900,1]);
+    field(lobby,draft,'penalty','Puntos mínimos por abandono',[0,1000,1]);
+    field(lobby,draft,'guides','Permitir sugerencias de jugadas',true);
+    const mods = section('Comodines, escalas y descartes');
     for (const [key,[title,initial,values]] of Object.entries(catalog)) {
         field(mods,draft.modifiers,key,title,typeof initial === 'boolean' ? true : Object.fromEntries(values.map(value => [value,String(value)])));
     }
-    const custom = fieldset('Reglas personalizadas');
-    field(custom,draft,'copies','Copias de baraja (vacío = automático)',[1,4,1]);
-    field(custom,draft,'jokers','Jokers (vacío = automático)',[0,8,1]);
-    const board = element('div');
+    const custom = section('Barajas y jokers');
+    field(custom,draft,'copies','Barajas (vacío para elegir según jugadores)',[1,4,1]);
+    field(custom,draft,'jokers','Jokers (vacío para elegir según barajas)',[0,8,1]);
+    const board = section('Rondas');
     const showRounds = () => {
-        board.replaceChildren();
+        board.replaceChildren(element('summary','Rondas · '+draft.rounds.length));
         draft.rounds.forEach((groups, index) => {
-            const row = fieldset('Ronda '+(index+1));
+            const row = element('fieldset');
+            row.append(element('legend','Ronda '+(index+1)));
             groups.forEach((group, groupIndex) => {
                 field(row,groups,groupIndex,'Combinación '+(groupIndex+1),types);
             });
@@ -54,11 +56,10 @@ export function editRules(rules, catalog, save) {
         board.append(button('Añadir ronda', () => { draft.rounds.push(['trio']); showRounds(); },draft.rounds.length >= 30));
     };
     showRounds();
-    const points = element('details');
-    points.append(element('summary','Puntos por carta'));
+    const points = section('Puntos por carta');
     for (const rank of ranks) field(points,draft.scores,rank,rank,[0,100,1]);
-    custom.append(points,board);
-    container.append(lobby,mods,custom);
+    container.append(lobby,board,custom,mods,points);
+    container.scrollTop = 0;
     $('editor-error').textContent = '';
     $('rule-form').onsubmit = async event => {
         event.preventDefault();

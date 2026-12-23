@@ -44,6 +44,7 @@ final class Game
         $game['drawn'] = null;
         $game['phase'] = 'awaiting_draw';
         $game['round']++;
+        $game['dealId'] = ident();
     }
 
     private static function next(array $game, string $current): string

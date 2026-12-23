@@ -1,37 +1,54 @@
 # Carioca
 
-Juego multijugador de Carioca en español para 2 a 6 personas. PHP sirve la página y valida las reglas. MariaDB conserva las salas y partidas. El navegador usa módulos JavaScript y polling por HTTP.
+Carioca chilena para 2 a 6 jugadores. PHP 8.4 valida las jugadas, MariaDB guarda las partidas y el navegador sincroniza la mesa por HTTP.
 
-## Arranque local
+## Arranque
+
+Ejecuta estos comandos desde la raíz del repositorio con Docker Compose instalado.
 
 ```sh
+cp .env.example .env
+# Cambia las dos contraseñas antes de inicializar la base.
 docker compose up -d --build --wait
 ```
 
-Abre http://localhost:8080. Entre dispositivos de la misma LAN, abre `http://IP-DEL-SERVIDOR:8080` y comparte el código de la sala. La base de datos solo escucha dentro de la red de Compose. Copia `.env.example` a `.env` antes del primer arranque para elegir contraseñas y puerto. Utiliza `BIND_IP=127.0.0.1` para limitar el servicio al equipo local. Las credenciales predeterminadas están destinadas al entorno local.
+Abre [localhost:8080](http://localhost:8080). Para probar con dos jugadores usa ventanas con cookies independientes. Crea una sala, comparte el código y ajusta las rondas, comodines y puntajes antes de empezar.
 
-Para un dominio remoto, configura un túnel nombrado o un proxy HTTPS hacia el servicio, habilita `COOKIE_SECURE=1` y desactiva caché para `/api/`. Usa un único origen durante la partida para reanudar con la cookie del navegador. El túnel y su control de acceso se configuran en el entorno de destino.
+**Preparar bajada** permite marcar y desmarcar cartas con un toque. **Bajar jugada** confirma los grupos. **Por valor** y **Por palo** ordenan la mano y los próximos robos. Mantén pulsada una carta y arrástrala para dejar el orden manual hasta que vuelvas a ordenar o empiece otro reparto.
 
-## Partida
+## Configuración
 
-Crea una sala, comparte el código y modifica sus reglas antes de iniciarla. En tu turno selecciona el mazo o el descarte y confirma el robo. Usa selección múltiple para preparar el contrato. El botón Terminar turno descarta la carta seleccionada y avanza el turno. Puedes arrastrar cartas o usar los controles de teclado. Los ajustes se guardan en el navegador.
+Edita `.env` y aplica los cambios con `docker compose up -d --wait`. La base de datos solo se publica en la red interna. Cambiar las contraseñas en el archivo no actualiza un volumen ya inicializado.
 
-El perfil inicial usa las nueve rondas chilenas. Las decisiones configurables incluyen escalas circulares, límites de comodines, reciclaje, recuperación y puntuación. Las salas aplican las reglas que el anfitrión guardó al iniciar. El worker revisa ausencias cada tres segundos. La desconexión se detecta tras 8 segundos y abre el plazo de reconexión configurado, 180 segundos por defecto. El abandono aplica al menos 100 puntos por ronda con los valores iniciales. Las salas caducan tras 24 horas sin actividad.
+| Variable | Valor inicial | Uso |
+| --- | --- | --- |
+| `BIND_IP`, `PORT` | `127.0.0.1`, `8080` | Para jugar por LAN, indica la IP privada del servidor. |
+| `DB_PASSWORD`, `DB_ROOT_PASSWORD` | Desarrollo local | Contraseñas distintas para el usuario de la aplicación y el administrador. |
+| `COOKIE_SECURE` | `0` | Usa `1` si el navegador se conecta por HTTPS. |
+| `TRUSTED_CF_PROXY` | Vacío | IP exacta del proxy inmediato autorizado a enviar `CF-Connecting-IP`. |
+| `CREATE_ROOM_KEY` | Vacío | Clave opcional para crear salas. Los invitados solo necesitan el código. |
+| `ROOM_CODE_LENGTH` | `8` | Longitud inicial del código, de 4 a 9 dígitos. |
+| `MAX_SESSIONS`, `SESSION_IDLE_MINUTES` | `100`, `30` | Sesiones simultáneas y minutos de inactividad antes de liberar el cupo. Abrir la página inicia una sesión. |
+| `MAX_ROOMS`, `ROOM_IDLE_HOURS` | `32`, `24` | Salas almacenadas y horas sin actividad hasta eliminarlas. |
+| `SESSIONS_PER_MINUTE`, `ROOMS_PER_MINUTE`, `JOINS_PER_MINUTE` | `20`, `5`, `20` | Intentos por IP de abrir sesión, crear sala y unirse, respectivamente. |
+| `ACTIONS_PER_MINUTE`, `READS_PER_MINUTE` | `120`, `240` | Solicitudes POST y GET por sesión. Mantén al menos 100 lecturas para la sincronización. |
+| `PRIVATE_DECKS` | Desactivado | [El Compose privado](docs/barajas-privadas.md) lo activa y monta las barajas. Todo visitante puede descargar las imágenes habilitadas. |
 
-## Verificación y operación
+## Cloudflare Tunnel sin SSO
+
+Si `cloudflared` corre en el host, apunta el túnel a `http://127.0.0.1:8080`, conserva el enlace local, exige HTTPS, activa `COOKIE_SECURE=1` y excluye `/api/*` de la caché. Define una clave de creación y limita las solicitudes en Cloudflare. Cualquiera con acceso al sitio puede abrir una sesión.
+
+Configura `TRUSTED_CF_PROXY` solo si el origen está aislado y conoces la IP que Apache ve para el conector. Sin esa opción los usuarios del túnel comparten los límites por IP. Consulta las [precauciones de Cloudflare sobre cabeceras de visitante](https://developers.cloudflare.com/fundamentals/reference/http-headers/#trust-visitor-ip-headers).
+
+## Verificación
 
 ```sh
+docker compose ps
 docker compose exec -T app php < tests/rules.php
 python3 tests/api.py
-docker compose ps
-docker compose logs --tail=30 app worker
 docker compose stop
 ```
 
-`docker compose stop` conserva el volumen. Para respaldar los datos, exporta la base `carioca` con `mariadb-dump` usando credenciales del entorno. Restaura el SQL con el cliente `mariadb` sobre una base de prueba antes de usar la copia en producción.
+Las pruebas usan la configuración local inicial y crean salas de prueba. `docker compose stop` conserva el volumen. Las migraciones se aplican al arrancar. Al actualizar desde una versión sin registro de sesiones, termina las partidas antes de reiniciar.
 
-## Assets y ramas
-
-Los paquetes públicos se descubren desde `public/assets/cards/*/manifest.json`. Usa imágenes WebP o PNG de proporción uniforme y conserva licencia y origen. Las caras que falten se dibujan con índices y símbolos HTML. Los originales, notas de trabajo y recursos privados se excluyen del repositorio y del contexto Docker. Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y la [guía de barajas privadas](docs/barajas-privadas.md).
-
-Abre una rama de trabajo desde `develop`, valida el cambio e intégralo mediante pull request a `develop`. Promueve a `main` tras verificar esa integración.
+Consulta las [licencias de los recursos](THIRD_PARTY_NOTICES.md). Para contribuir, abre una rama desde `develop` y dirige allí el pull request. Reserva `main` para versiones verificadas.

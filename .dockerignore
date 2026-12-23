@@ -11,3 +11,5 @@
 .DS_Store
 
 .git
+
+__pycache__/

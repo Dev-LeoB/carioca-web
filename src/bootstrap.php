@@ -50,6 +50,7 @@ function transaction(callable $operation): mixed
     }
 }
 
+require __DIR__.'/Access.php';
 require __DIR__.'/Rules.php';
 require __DIR__.'/Game.php';
 require __DIR__.'/Rooms.php';

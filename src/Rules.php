@@ -14,13 +14,13 @@ final class Rules
     public const MODIFIERS = [
         'groupJokers'=>['Comodines por grupo', 1, [0,1,2,3]],
         'totalJokers'=>['Comodines por bajada', 2, [0,1,2,3,4,5,6]],
-        'redTwos'=>['Doses rojos comodín', false, [false,true]],
+        'redTwos'=>['Usar los dos rojos como comodines', false, [false,true]],
         'royalWild'=>['Comodines en escala real', false, [false,true]],
-        'wrapAce'=>['Escalas circulares', true, [false,true]],
+        'wrapAce'=>['Permitir escalas con K, A y 2', true, [false,true]],
         'recycle'=>['Reciclar descartes al agotar el mazo', false, [false,true]],
         'drawDiscardAfterMeld'=>['Robar del descarte después de bajar', true, [false,true]],
-        'blockRoyalReturn'=>['Impedir devolver el robo del descarte en la ronda real', true, [false,true]],
-        'instantBonus'=>['Bonificación de cierre inmediato', 0, [0,10]],
+        'blockRoyalReturn'=>['En la escala real, impedir devolver la carta tomada del descarte', true, [false,true]],
+        'instantBonus'=>['Puntos de descuento por cerrar al bajar', 0, [0,10]],
         'allowJokerRecovery'=>['Recuperar comodines en mesa', false, [false,true]],
         'allowWildDiscard'=>['Permitir descarte de comodines', false, [false,true]],
     ];
