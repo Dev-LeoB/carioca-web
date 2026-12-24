@@ -12,34 +12,38 @@ export function button(text, action, disabled = false, className = '') {
     node.onclick = action;
     return node;
 }
-export function read(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+export function read(key, fallback, perTab = false) {
+    try { return JSON.parse((perTab ? sessionStorage : localStorage).getItem(key)) ?? fallback; }
     catch { return fallback; }
 }
-export function store(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+export function store(key, value, perTab = false) {
+    try { (perTab ? sessionStorage : localStorage).setItem(key, JSON.stringify(value)); } catch {}
 }
 export const defaults = {
     version:1, theme:'system', size:'normal', contrast:false, motion:'system', sound:false,
-    volume:.6, vibration:false, confirm:false, double:true, delay:300, order:'manual',
+    volume:.6, vibration:false, confirm:false, double:true, delay:300,
     text:'normal', guides:true, deck:'default', back:'green', handButtons:false, adjacentSpacing:1.5,
 };
 export let preferences = {...defaults};
 const saved = read('carioca-preferences', {});
-if (saved?.version === 1) preferences = {...defaults,...saved};
+if (saved?.version === 1) {
+    for (const [key,initial] of Object.entries(defaults)) {
+        if (typeof saved[key] === typeof initial) preferences[key] = saved[key];
+    }
+    if (['rank','suit'].includes(saved.order) && !read('carioca-sort',null)) store('carioca-sort',saved.order);
+}
 const options = {
-    handButtons:['Flechas de la mano',true],
-    adjacentSpacing:['Separación al seleccionar',[1,2,.1]],
-    theme:['Tema',{system:'Sistema',dark:'Oscuro',light:'Claro'}],
-    size:['Tamaño de cartas',{small:'Pequeño',normal:'Normal',large:'Grande'}],
+    handButtons:['Flechas para recorrer y mover cartas',true],
+    adjacentSpacing:['Espacio entre cartas al seleccionar',[1,2,.1]],
+    theme:['Tema',{system:'Del sistema',dark:'Oscuro',light:'Claro'}],
+    size:['Tamaño de las cartas',{small:'Pequeño',normal:'Normal',large:'Grande'}],
     contrast:['Cartas de alto contraste',true],
     back:['Color del reverso',{green:'Verde',red:'Rojo',blue:'Azul',orange:'Naranja'}],
-    motion:['Animaciones',{system:'Sistema',full:'Completas',reduced:'Reducidas',off:'Desactivadas'}],
-    sound:['Sonidos',true], volume:['Volumen',[0,1,.05]], vibration:['Vibración',true],
-    confirm:['Confirmar descarte',true], double:['Doble toque o clic',true],
-    delay:['Tolerancia de doble toque (ms)',[250,500,10]],
-    order:['Orden de la mano',{manual:'Manual',rank:'Por valor',suit:'Por palo'}],
-    text:['Texto',{normal:'Normal',large:'Ampliado'}], guides:['Guías de jugadas',true],
+    motion:['Animaciones',{system:'Del sistema',full:'Completas',reduced:'Reducidas',off:'Desactivadas'}],
+    sound:['Sonidos del juego',true], volume:['Volumen',[0,1,.05]], vibration:['Vibrar en tu turno',true],
+    confirm:['Preguntar antes de descartar',true], double:['Robar o jugar con doble toque o clic',true],
+    delay:['Tiempo entre toques',[250,500,10]],
+    text:['Tamaño del texto',{normal:'Normal',large:'Grande'}], guides:['Resaltar jugadas posibles',true],
 };
 export function control(label, value, spec) {
     const wrap = element('label', label);
@@ -73,30 +77,74 @@ export function preferenceEditor(decks, refresh) {
         store('carioca-preferences',preferences);
         refresh();
     };
+    const categories = {
+        'Cartas':['deck','back','contrast','size','adjacentSpacing'],
+        'Juego':['guides','confirm','handButtons','double','delay'],
+        'Interfaz':['theme','text','motion','vibration','sound','volume'],
+    };
+    const formats = {
+        adjacentSpacing:value => value.toFixed(1).replace('.',',')+'×',
+        volume:value => Math.round(value*100)+' %',
+        delay:value => value+' ms',
+    };
+    let active = 'Cartas';
     const render = () => {
         const all = {...options, deck:['Baraja',decks]};
-        const categories = {
-            'Apariencia':['theme','size','text','deck','back','contrast'],
-            'Controles':['order','handButtons','adjacentSpacing','confirm','double','delay','guides'],
-            'Animación y sonido':['motion','sound','volume','vibration'],
-        };
-        $('preferences').replaceChildren(...Object.entries(categories).map(([title,keys],index) => {
-            const section = element('details','','settings-category');
-            section.name = 'settings-category';
-            section.open = index === 0;
-            section.append(element('summary',title));
-            for (const key of keys) {
-                const [label,spec] = all[key];
-                const [wrap,input] = control(label,preferences[key],spec);
-                input.onchange = () => {
-                    if (!input.checkValidity() || (Array.isArray(spec) && !Number.isFinite(input.valueAsNumber))) return;
-                    preferences[key] = spec === true ? input.checked : Array.isArray(spec) ? input.valueAsNumber : input.value;
-                    apply();
-                };
-                section.append(wrap);
+        const tabs = element('div','','settings-tabs');
+        tabs.setAttribute('role','group');
+        tabs.setAttribute('aria-label','Categorías');
+        const section = element('div','','settings-category');
+        const controls = {};
+        const preview = element('div','','deck-preview');
+        preview.setAttribute('aria-hidden','true');
+        function sync() {
+            if (controls.volume) controls.volume.disabled = !preferences.sound;
+            if (controls.delay) controls.delay.disabled = !preferences.double;
+            if (controls.deck) {
+                const back = element('span','','card');
+                paintCard(back,null,true);
+                preview.replaceChildren(cardNode({rank:'Q',suit:'D'},'span'), cardNode({rank:'A',suit:'C'},'span'),back);
             }
-            return section;
-        }));
+        }
+        for (const name of Object.keys(categories)) {
+            const tab = button(name,() => {
+                active = name;
+                render();
+                $('preferences').querySelector('[aria-pressed=true]').focus();
+            });
+            tab.setAttribute('aria-pressed',String(name === active));
+            tabs.append(tab);
+        }
+        if (active === 'Cartas') section.append(preview);
+        for (const key of categories[active]) {
+            const [label,spec] = all[key];
+            const [wrap,input] = control(label,preferences[key],spec);
+            controls[key] = input;
+            input.id = 'pref-'+key;
+            if (spec === true) input.setAttribute('role','switch');
+            const format = formats[key];
+            if (format) {
+                input.type = 'range';
+                const value = element('span',format(preferences[key]));
+                value.setAttribute('aria-hidden','true');
+                wrap.className = 'range-setting';
+                wrap.replaceChildren(element('span',label),value,input);
+                const update = () => {
+                    value.textContent = format(input.valueAsNumber);
+                    input.setAttribute('aria-valuetext',value.textContent);
+                };
+                input.oninput = update;
+                update();
+            }
+            input.onchange = () => {
+                preferences[key] = spec === true ? input.checked : format ? input.valueAsNumber : input.value;
+                apply();
+                sync();
+            };
+            section.append(wrap);
+        }
+        sync();
+        $('preferences').replaceChildren(tabs,section);
     };
     $('reset').onclick = () => { preferences = {...defaults}; render(); apply(); };
     render();

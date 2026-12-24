@@ -12,10 +12,11 @@ BASE = os.environ.get("CARIOCA_URL", "http://127.0.0.1:8080")
 
 
 class Client:
-    def __init__(self):
+    def __init__(self, status=200):
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
-        self.csrf = self.call("session")["csrf"]
+        self.session = self.call("session", status=status)
+        self.csrf = self.session.get("csrf")
 
     def call(self, path, data=None, status=200, csrf=True):
         headers = {}
@@ -32,7 +33,11 @@ class Client:
             result = error
         with result:
             value = json.load(result)
-            assert result.status == status, (path, status, result.status, value)
+            expected = (status,) if isinstance(status, int) else status
+            assert result.status in expected, (path, expected, result.status, value)
+            self.status = result.status
+            if self.status == 429:
+                assert 1 <= int(result.headers["Retry-After"]) <= 60
             assert result.headers["Cache-Control"] == "no-store"
             return value
 
@@ -44,7 +49,7 @@ def envelope(state, payload=None, kind=None):
 
 def table(clients, rule):
     host = clients[0]
-    state = host.call("rooms", {"name": "Anfitrión", "icon": "♠"})
+    state = host.call("rooms", {"name": "Anfitrión", "icon": "♠", "key": os.getenv("CREATE_ROOM_KEY", "")})
     room = f"rooms/{state['id']}"
     rules = {**state["rules"], **rule}
     host.call(room + "/settings", envelope(state, rules))
@@ -59,6 +64,8 @@ def main():
     clients = [Client() for _ in range(6)]
     host, guest = clients[:2]
     assert host.call("health")["ok"]
+    cookie = next(c for c in host.jar if c.name == "carioca_guest")
+    assert cookie.has_nonstandard_attr("HttpOnly") and cookie.get_nonstandard_attr("SameSite") == "Strict"
     assert "🦊" in host.call("session")["avatars"]
     room, state = table(clients, {"capacity": 6, "rounds": [["trio"]]})
     stranger = Client()
@@ -137,6 +144,7 @@ def main():
     guest.call(room + "/actions", envelope(restored, kind="next_round"), status=403)
     new_round = host.call(room + "/actions", envelope(restored, kind="next_round"))
     assert new_round["game"]["round"] == 1 and len(guest.call(room)["game"]["hand"]) == 12
+    assert new_round["game"]["dealId"] != start["game"]["dealId"]
     print("API: expired absence, round loss, late recovery and next deal")
 
 

@@ -7,8 +7,12 @@ import {describe, editRules} from './rules-editor.js';
 
 let avatar = '♠';
 let state, catalog, busy = false, polling = false, timer, lastAction, alertTimer, failures = 0;
-let selection = new Set(), single = null, multiple = false, peek = null, source = null, destination = null;
+let selection = new Set(), single = null, multiple = false, lastMarked = null, source = null, destination = null;
 let preview = [], validation = '', validationKey = '', hintKey = '', hints, cue, cards = new Map(), order = [];
+const sortButtons = document.querySelectorAll('[data-sort]');
+let sortMethod = read('carioca-sort',null);
+if (!['rank','suit'].includes(sortMethod)) sortMethod = null;
+let manualOrder = false;
 let tableKey = '', lobbyKey = '', lastResult = '', gestureCancels = [];
 let recentCards = new Set(), playTimer;
 const mkpath = route => 'rooms/'+state.id+'/'+route;
@@ -45,7 +49,7 @@ function feedback(events) {
 }
 function clearSelection() {
     selection.clear();
-    single = peek = source = destination = lastAction = null;
+    single = lastMarked = source = destination = lastAction = null;
     multiple = false;
     validationKey = validation = '';
     preview = [];
@@ -53,8 +57,8 @@ function clearSelection() {
 function ingest(view, events = []) {
     if (state && view.id === state.id && view.version < state.version) return;
     const old = state?.game, updated = view.game;
-    const sameRound = state?.id === view.id && old?.round === updated?.round;
-    if (state?.id !== view.id || old?.round !== updated?.round || old?.turn !== updated?.turn || old?.phase !== updated?.phase) {
+    const sameRound = state?.id === view.id && old?.round === updated?.round && old?.dealId === updated?.dealId;
+    if (!sameRound || old?.turn !== updated?.turn || old?.phase !== updated?.phase) {
         gestureCancels.forEach(cancel => cancel());
         for (const item of cards.values()) item.cancel();
         clearSelection();
@@ -65,7 +69,9 @@ function ingest(view, events = []) {
         for (const item of cards.values()) item.cancel();
         cards.clear();
         $('hand').replaceChildren();
-        order = [];
+        const saved = read('carioca-hand',{},true);
+        manualOrder = !!updated?.dealId && saved.deal === updated.dealId && Array.isArray(saved.order);
+        order = manualOrder ? [...new Set(saved.order)] : [];
         tableKey = hintKey = '';
     }
     const ids = new Set(updated?.hand.map(card => card.id));
@@ -107,7 +113,10 @@ async function poll() {
         if (hadFailure) notify('Conexión recuperada.');
         if (!next.reset && !hadFailure && !document.hidden) feedback(next.events);
     } catch (error) {
-        if (error.status === 403 || error.status === 404) {
+        if (error.status === 401) {
+            closeRoom();
+            showSessionError(error.message);
+        } else if (error.status === 403 || error.status === 404) {
             closeRoom();
             notify(error.message);
         } else if (++failures === 1) {
@@ -154,6 +163,7 @@ const perform = (route,payload,type) => mutate(route,payload,type).catch(error =
 });
 function closeRoom() {
     state = undefined;
+    store('carioca-hand',null,true);
     clearRecentPlay();
     clearSelection();
     hints = null;
@@ -167,23 +177,17 @@ function closeRoom() {
     schedule();
 }
 function selectCard(id, pointer, event) {
-    if (pointer !== 'keyboard' && lastAction?.card && performance.now()-lastAction.time <= preferences.delay &&
-        Math.hypot(event.clientX-lastAction.x,event.clientY-lastAction.y) < 12) {
-        id = lastAction.card;
-    }
     if (busy) return;
     if (multiple) {
-        if (peek === id) {
-            if (selection.has(id)) selection.delete(id);
-            else selection.add(id);
-            peek = null;
-            lastAction = null;
-            validate();
-        } else {
-            peek = id;
-            if (pointer !== 'keyboard') lastAction = {card:id,time:performance.now(),x:event.clientX,y:event.clientY};
-        }
+        if (selection.has(id)) selection.delete(id);
+        else selection.add(id);
+        lastMarked = [...selection].at(-1) ?? null;
+        validate();
     } else {
+        if (pointer !== 'keyboard' && lastAction?.card && performance.now()-lastAction.time <= preferences.delay &&
+            Math.hypot(event.clientX-lastAction.x,event.clientY-lastAction.y) < 12) {
+            id = lastAction.card;
+        }
         if (pointer !== 'keyboard' && isDouble('c'+id) && single === id && playable()) {
             perform('actions',{card:id,confirm_discard:preferences.confirm},'quick_play');
             return;
@@ -222,13 +226,28 @@ function discard(id) {
     }
 }
 const discardAvailable = () => !!state.game.discard && (!state.game.opened || state.rules.modifiers.drawDiscardAfterMeld);
+for (const button of sortButtons) {
+    button.onclick = () => {
+        sortMethod = button.dataset.sort;
+        manualOrder = false;
+        lastAction = null;
+        store('carioca-sort',sortMethod);
+        store('carioca-hand',null,true);
+        renderHand();
+        renderSelection();
+    };
+}
 function reorder(id,target,after = false) {
-    if (id === target || preferences.order !== 'manual') return;
+    if (id === target || !order.includes(id)) return;
     const next = order.filter(card => card !== id);
     const index = next.indexOf(target);
     if (index < 0) return;
     next.splice(index+(after ? 1 : 0),0,id);
+    if (next.every((value,index) => value === order[index])) return;
+    manualOrder = true;
+    lastAction = null;
     order = next;
+    store('carioca-hand',{deal:state.game.dealId,order},true);
     renderHand();
     renderSelection();
     cards.get(id)?.node.focus({preventScroll:true});
@@ -249,17 +268,24 @@ function renderHand(repaint = false) {
     for (const [id,item] of cards) {
         if (!live.has(id)) { item.cancel(); item.node.remove(); cards.delete(id); }
     }
-    order = [...order.filter(id => live.has(id)),...hand.map(c => c.id).filter(id => !order.includes(id))];
+    const previous = order;
+    order = [...previous.filter(id => live.has(id)),...hand.map(c => c.id).filter(id => !previous.includes(id))];
     const byId = new Map(hand.map(card => [card.id,card]));
-    const ordered = preferences.order === 'manual' ? order : [...order].sort((a,b) => {
+    if (manualOrder) {
+        const saved = {deal:state.game.dealId,order};
+        if (previous.length !== order.length || previous.some((id,i) => id !== order[i])) store('carioca-hand',saved,true);
+    } else if (sortMethod) order.sort((a,b) => {
         const x = byId.get(a), y = byId.get(b);
         const rank = ranks.indexOf(x.rank)-ranks.indexOf(y.rank);
         const suit = x.suit.localeCompare(y.suit);
-        return preferences.order === 'rank' ? rank || suit : suit || rank;
+        return sortMethod === 'rank' ? rank || suit : suit || rank;
     });
     const container = $('hand');
     const before = layout.positions();
-    ordered.forEach((id,index) => {
+    for (const button of sortButtons) {
+        button.setAttribute('aria-pressed',String(!manualOrder && sortMethod === button.dataset.sort));
+    }
+    order.forEach((id,index) => {
         let item = cards.get(id);
         const card = byId.get(id);
         if (!item) {
@@ -279,7 +305,7 @@ function renderHand(repaint = false) {
 }
 function renderSelection(pointerX) {
     const hand = $('hand');
-    const focus = cards.get(multiple ? peek : single)?.node;
+    const focus = cards.get(single)?.node;
     const before = layout.positions();
     for (const [id,{node}] of cards) {
         const selected = multiple ? selection.has(id) : single === id;
@@ -297,16 +323,16 @@ function renderSelection(pointerX) {
         $(id).disabled = !canDraw() || (id === 'discard' && !discardAvailable());
     }
     for (const group of document.querySelectorAll('[data-group]')) group.classList.toggle('selected',group.dataset.group === destination);
-    const pos = order.indexOf(multiple ? peek : single);
-    $('move-left').disabled = preferences.order !== 'manual' || pos < 1;
-    $('move-right').disabled = preferences.order !== 'manual' || pos < 0 || pos >= order.length-1;
+    const pos = order.indexOf(multiple ? lastMarked : single);
+    $('move-left').disabled = pos < 1;
+    $('move-right').disabled = pos < 0 || pos >= order.length-1;
     renderActions();
 }
 function cancelMultiple() {
-    single = peek ?? [...selection][0] ?? null;
+    single = null;
     multiple = false;
     selection.clear();
-    peek = null;
+    lastMarked = null;
     preview = [];
     validation = validationKey = '';
     renderSelection();
@@ -319,7 +345,7 @@ async function validate() {
     if (state.game.opened) return;
     validationKey = key;
     if (ids.length !== needed) {
-        validation = `Selecciona ${needed} cartas para esta bajada.`;
+        validation = `Cartas para bajar · ${ids.length} de ${needed}`;
         return;
     }
     validation = 'Comprobando combinación…';
@@ -362,22 +388,21 @@ function renderActions() {
     let note = '';
     const roundOver = game.phase === 'round_finished';
     const multi = multiple
-        ? [`Cancelar selección · ${selection.size}`,cancelMultiple,busy]
-        : ['Selección múltiple',() => {
+        ? ['Cancelar bajada',cancelMultiple,busy]
+        : ['Preparar bajada',() => {
             multiple = true;
-            peek = single;
+            lastMarked = null;
             single = destination = lastAction = null;
             validate();
             renderSelection();
-        },busy || roundOver || !game.hand.length];
+        },busy || roundOver || game.opened || !game.hand.length];
     actions.push(multi);
     if (roundOver) {
         actions.push(['Ver resultados',() => $('scores').showModal(),false,'primary']);
     } else if (multiple) {
         actions.push(['Bajar jugada',() => perform('actions',{cards:[...selection],choice:Number($('partition').value || 0)},'meld'),!playable() || !preview.length || game.opened,'primary']);
-        note = game.opened ? 'Ya hiciste la bajada inicial. Sal de la selección múltiple para agregar cartas.' :
-            current() && game.phase === 'awaiting_draw' ? 'Cancela la selección múltiple para robar.' :
-            validation || 'Toca una carta dos veces para añadirla a la jugada.';
+        note = current() && game.phase === 'awaiting_draw' ? 'Cancela la bajada para robar.' :
+            validation || 'Toca las cartas que quieras bajar.';
     } else if (current() && game.phase === 'awaiting_draw') {
         actions.push(['Robar carta',() => draw(source),!source || busy,'primary']);
         note = source === 'deck' ? 'Mazo seleccionado. Puedes elegir el descarte.' : 'Selecciona el mazo o el descarte.';
@@ -527,7 +552,7 @@ function renderLobby() {
     $('start').hidden = $('room-settings').hidden = !isHost;
     $('start').disabled = state.players.length < 2 || state.players.some(p => !p.connected);
     const rules = state.rules;
-    const modifiers = Object.entries(catalog ?? {}).filter(([id,[,initial]]) => rules.modifiers[id] !== initial).map(([id,[label]]) => label+': '+String(rules.modifiers[id]));
+    const modifiers = Object.entries(catalog ?? {}).filter(([id,[,initial]]) => rules.modifiers[id] !== initial).map(([id,[label]]) => label+': '+(typeof rules.modifiers[id] === 'boolean' ? (rules.modifiers[id] ? 'Sí' : 'No') : rules.modifiers[id]));
     $('rule-summary').textContent = rules.rounds.map(describe).join(' · ') + '. Reconexión de '+rules.seconds+' s.' + (modifiers.length ? ' '+modifiers.join(' · ') : '');
 }
 function renderScores() {
@@ -579,8 +604,9 @@ function render(repaint = false) {
     }
 }
 async function enter(mode) {
-    if (busy || !$('name').reportValidity()) return;
+    if (busy || $('create').disabled || !$('name').reportValidity()) return;
     const profile = {name:$('name').value.trim(),icon:avatar};
+    if (mode === 'create' && !$('create-key').hidden) profile.key = $('create-key').value;
     if (mode === 'join') {
         profile.code = $('code').value.trim();
         if (!/^\d{4,9}$/.test(profile.code)) { notify('Escribe un código de 4 a 9 dígitos.'); return; }
@@ -589,12 +615,15 @@ async function enter(mode) {
     $('create').disabled = $('join').disabled = true;
     try {
         const room = await request(mode === 'join' ? 'rooms/join' : 'rooms',profile);
+        $('create-key').value = '';
         store('carioca-profile',{name:profile.name,icon:profile.icon});
         ingest(room);
-    } catch (error) { notify(error.message); }
-    finally {
+    } catch (error) {
+        if (error.status === 401) showSessionError(error.message);
+        else notify(error.message);
+    } finally {
         busy = false;
-        $('create').disabled = $('join').disabled = false;
+        $('create').disabled = $('join').disabled = !$('session-error').hidden;
         renderSelection();
         schedule();
     }
@@ -645,7 +674,7 @@ $('hand').addEventListener('scroll',revealHandScroll,{passive:true});
 new ResizeObserver(() => { layout.arrange(); revealHandScroll(); }).observe($('hand'));
 for (const [id,direction] of [['move-left',-1],['move-right',1]]) {
     $(id).onclick = () => {
-        const card = multiple ? peek : single;
+        const card = multiple ? lastMarked : single;
         reorder(card,order[order.indexOf(card)+direction],direction > 0);
     };
 }
@@ -683,6 +712,13 @@ document.addEventListener('pointerdown',() => { audioUnlocked = true; },{once:tr
 document.addEventListener('keydown',() => { audioUnlocked = true; },{once:true});
 document.addEventListener('visibilitychange',() => { if (!document.hidden) poll(); });
 
+function showSessionError(message) {
+    $('session-error').hidden = false;
+    $('session-error').querySelector('p').textContent = message;
+    $('create').disabled = $('join').disabled = true;
+}
+$('retry-session').onclick = () => location.reload();
+
 async function boot() {
     const profile = read('carioca-profile',{});
     $('name').value = profile.name ?? '';
@@ -690,13 +726,18 @@ async function boot() {
     preferenceEditor(decks,() => { if (state?.game) { render(true); requestHints(); } });
     try {
         const session = await request('session');
+        $('create').disabled = $('join').disabled = false;
+        $('create-key').hidden = document.querySelector('label[for=create-key]').hidden = !session.requiresKey;
         catalog = session.modifiers;
         setupAvatars(session.avatars,profile.icon);
         if (session.room) {
             ingest(await request('rooms/'+session.room));
             schedule();
         }
-    } catch (error) { if (![403,404].includes(error.status)) notify(error.message); }
+    } catch (error) {
+        if (!catalog) showSessionError(error.message);
+        else if (![403,404].includes(error.status)) notify(error.message);
+    }
 }
 boot();
 

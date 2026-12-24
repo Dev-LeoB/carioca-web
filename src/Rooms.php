@@ -5,33 +5,6 @@ final class Rooms
 {
     public const AVATARS = ['♠','♥','♦','♣','★','☾','☀','✿','🦊','🐱','🐶','🐸','🐻','🐼','🦉','🐧','🦋','🌵','🍀','🍉','🎲','🚀','👻','🤖'];
 
-    public static function token(): string
-    {
-        $token = $_COOKIE['carioca_guest'] ?? '';
-        return preg_match('/^[a-f0-9]{64}$/D', $token) ? $token : '';
-    }
-
-    public static function csrf(string $token): string
-    {
-        return hash_hmac('sha256', 'carioca-csrf-v1', $token);
-    }
-
-    public static function cookie(string $name, string $value, int $expires): void
-    {
-        setcookie($name, $value, [
-            'expires'=>$expires, 'path'=>'/', 'httponly'=>true, 'samesite'=>'Strict',
-            'secure'=>getenv('COOKIE_SECURE') === '1' || ($_SERVER['HTTPS'] ?? '') === 'on',
-        ]);
-    }
-
-    public static function rate(string $scope, string $key, int $limit, int $seconds): void
-    {
-        $now = time();
-        $bucket = hash('sha256', $scope.'|'.$key.'|'.intdiv($now, $seconds));
-        query('INSERT INTO rate_limits VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE hits=hits+1', [$bucket,$now+$seconds]);
-        check((int)query('SELECT hits FROM rate_limits WHERE bucket=?', [$bucket])->fetchColumn() <= $limit, 'Demasiadas solicitudes. Intenta en un momento.', 429);
-    }
-
     private static function guest(array $data, string $token): array
     {
         $name = $data['name'] ?? '';
@@ -43,12 +16,24 @@ final class Rooms
 
     public static function create(array $data, string $token): array
     {
+        $key = (string)getenv('CREATE_ROOM_KEY');
+        check($key === '' || (is_string($data['key'] ?? null) && hash_equals($key,$data['key'])), 'Clave de creación incorrecta.', 403);
         $player = self::guest($data, $token);
+        return transaction(function () use ($player) {
+            query("SELECT resource FROM capacity_locks WHERE resource='rooms' FOR UPDATE");
+            $count = query('SELECT COUNT(*) FROM rooms')->fetchColumn();
+            check($count < Access::limit('MAX_ROOMS'), 'No quedan salas disponibles. Intenta más tarde.', 503);
+            return self::reserve($player);
+        });
+    }
+
+    private static function reserve(array $player): array
+    {
         $id = ident();
         $host = ident();
         $room = ['status'=>'waiting','host'=>$host,'players'=>[$host=>$player],'rules'=>Rules::config(),'game'=>null];
         $occupancy = query('SELECT CHAR_LENGTH(code) AS length, COUNT(*) AS total FROM rooms GROUP BY length')->fetchAll(PDO::FETCH_KEY_PAIR);
-        $length = 4;
+        $length = Access::limit('ROOM_CODE_LENGTH');
         while ($length < 9 && ($occupancy[$length] ?? 0) >= (10 ** $length)*0.7) {
             $length++;
         }
@@ -118,6 +103,7 @@ final class Rooms
             $row['version']++;
             query('INSERT INTO events VALUES (?,?,?)', [$row['id'],$row['version'],json($event)]);
             if ($row['version'] % 64 === 0) {
+                query('DELETE FROM actions WHERE room_id=? AND version<?', [$row['id'],max(0,$row['version']-256)]);
                 query('DELETE FROM events WHERE room_id=? AND version<?', [$row['id'],max(0,$row['version']-256)]);
             }
         }
@@ -141,6 +127,7 @@ final class Rooms
         }
         if ($game) {
             $game = [
+                'dealId'=>$game['dealId'] ?? null,
                 'round'=>$game['round'], 'phase'=>$game['phase'], 'turn'=>$game['turn'], 'results'=>$game['results'],
                 'dealer'=>$game['order'][$game['dealer']], 'order'=>$game['order'],
                 'hand'=>isset($game['out'][$id]) ? [] : ($game['hands'][$id] ?? []), 'melds'=>$game['melds'],
@@ -214,6 +201,10 @@ final class Rooms
                         }
                     } else {
                         $room['players'][$id]['left'] = true;
+                        if (!array_filter($room['players'], fn($player) => !$player['left'])) {
+                            query('DELETE FROM rooms WHERE id=?', [$key]);
+                            return ['left'=>true];
+                        }
                         Game::tick($room,$now);
                     }
                     break;
@@ -267,7 +258,8 @@ final class Rooms
     {
         $now = time();
         query('DELETE FROM rate_limits WHERE expires < ?', [$now]);
-        query('DELETE FROM rooms WHERE updated_at < ?', [$now-86400]);
+        query('DELETE FROM guest_sessions WHERE expires <= ?', [$now]);
+        query('DELETE FROM rooms WHERE updated_at < ?', [$now-3600*Access::limit('ROOM_IDLE_HOURS')]);
         $rooms = query("SELECT id FROM rooms WHERE JSON_VALUE(state, '$.status') IN ('playing','waiting')")->fetchAll(PDO::FETCH_COLUMN);
         foreach ($rooms as $key) {
             transaction(function () use ($key,$now) {

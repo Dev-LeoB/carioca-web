@@ -69,3 +69,20 @@ verify($event['type'] === 'confirm_discard' && $quick === $before);
 $event = Game::act($quick,'a','quick_play',['card'=>5],100);
 verify($event['type'] === 'discard' && $quick['game']['turn'] === 'b' && $quick['game']['discard'][0]['id'] === 5);
 echo "Quick play: compatible groups are preferred, discard confirmation and turn change verified\n";
+
+$_SERVER['REMOTE_ADDR'] = '192.0.2.1';
+$_SERVER['HTTP_CF_CONNECTING_IP'] = '192.0.2.2';
+putenv('TRUSTED_CF_PROXY=');
+verify(Access::address() === '192.0.2.1');
+putenv('TRUSTED_CF_PROXY=192.0.2.1');
+verify(Access::address() === '192.0.2.2');
+$_SERVER['HTTP_CF_CONNECTING_IP'] = 'invalid';
+verify(Access::address() === '192.0.2.1');
+putenv('MAX_SESSIONS=0');
+try {
+    Access::validateConfig();
+    verify(false);
+} catch (RuntimeException $error) {
+    verify(str_contains($error->getMessage(), 'MAX_SESSIONS'));
+}
+echo "Access: trusted proxy boundaries and invalid configuration\n";
