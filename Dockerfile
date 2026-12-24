@@ -6,6 +6,7 @@ COPY docker/php.ini /usr/local/etc/php/conf.d/carioca.ini
 COPY public/ public/
 COPY src/ src/
 COPY migrations/ migrations/
-RUN printf "#!/bin/sh\nset -e\nphp /var/www/src/migrate.php\nexec docker-php-entrypoint \"\$@\"\n" > /usr/local/bin/carioca-start && chmod +x /usr/local/bin/carioca-start
+COPY docker/gateway.php /var/www/gateway.php
+COPY --chmod=755 docker/start.sh /usr/local/bin/carioca-start
 ENTRYPOINT ["carioca-start"]
 CMD ["apache2-foreground"]

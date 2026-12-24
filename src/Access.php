@@ -30,23 +30,49 @@ final class Access
     public static function validateConfig(): void
     {
         foreach (self::LIMITS as $name => $_) self::limit($name);
-        $proxy = (string)getenv('TRUSTED_CF_PROXY');
-        if ($proxy !== '' && !filter_var($proxy, FILTER_VALIDATE_IP)) {
-            throw new RuntimeException('TRUSTED_CF_PROXY debe ser una dirección IP.');
+        $proxies = array_filter([(string)getenv('TRUSTED_CF_PROXY'), (string)getenv('TRUSTED_PROXY')], 'strlen');
+        if (count($proxies) > 1) {
+            throw new RuntimeException('Elige TRUSTED_CF_PROXY o TRUSTED_PROXY, solo uno.');
         }
-        if (!in_array((string)getenv('COOKIE_SECURE'), ['', '0', '1'], true)) {
-            throw new RuntimeException('COOKIE_SECURE debe ser 0 o 1.');
+        foreach ($proxies as $proxy) {
+            if (!filter_var($proxy, FILTER_VALIDATE_IP)) {
+                throw new RuntimeException('El proxy debe tener una IP válida.');
+            }
         }
+        foreach (['COOKIE_SECURE','REQUIRE_HTTPS'] as $flag) {
+            if (!in_array((string)getenv($flag), ['', '0', '1'], true)) {
+                throw new RuntimeException("$flag debe ser 0 o 1.");
+            }
+        }
+        if (getenv('REQUIRE_HTTPS') === '1' && !$proxies) {
+            throw new RuntimeException('Esta imagen sirve HTTP. Configura un proxy para exigir HTTPS.');
+        }
+        $host = (string)getenv('PUBLIC_HOST');
+        if ($host !== '' && !filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+            throw new RuntimeException('PUBLIC_HOST debe contener solo el nombre de dominio.');
+        }
+    }
+
+    private static function clientHeader(): ?string
+    {
+        $peer = $_SERVER['REMOTE_ADDR'];
+        if ($peer === getenv('TRUSTED_CF_PROXY')) return 'HTTP_CF_CONNECTING_IP';
+        if ($peer === getenv('TRUSTED_PROXY')) return 'HTTP_X_REAL_IP';
+        return null;
     }
 
     public static function address(): string
     {
-        $peer = $_SERVER['REMOTE_ADDR'];
-        $client = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? '';
-        if ($peer === getenv('TRUSTED_CF_PROXY') && filter_var($client, FILTER_VALIDATE_IP)) {
-            return inet_ntop(inet_pton($client));
-        }
-        return $peer;
+        $header = self::clientHeader();
+        $client = $header ? ($_SERVER[$header] ?? '') : '';
+        return filter_var($client, FILTER_VALIDATE_IP) ? inet_ntop(inet_pton($client)) : $_SERVER['REMOTE_ADDR'];
+    }
+
+    public static function secure(): bool
+    {
+        return getenv('COOKIE_SECURE') === '1' || getenv('REQUIRE_HTTPS') === '1' ||
+            ($_SERVER['HTTPS'] ?? '') === 'on' ||
+            (self::clientHeader() !== null && ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
     }
 
     public static function rate(string $scope, string $key, string $setting): void
@@ -69,7 +95,7 @@ final class Access
     {
         setcookie($name, $value, [
             'expires'=>$expires, 'path'=>'/', 'httponly'=>true, 'samesite'=>'Strict',
-            'secure'=>getenv('COOKIE_SECURE') === '1' || ($_SERVER['HTTPS'] ?? '') === 'on',
+            'secure'=>self::secure(),
         ]);
     }
 

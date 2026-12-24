@@ -1,4 +1,5 @@
 import {$, element, button, read, store, preferences, preferenceEditor, getDecks, cardNode, cardName, paintCard, backImage, ranks} from './ui.js';
+import {loadAudio, sound, syncMusic} from './audio.js';
 import {request, actionId} from './network.js';
 import {gestures} from './drag.js';
 import {handLayout} from './hand-layout.js';
@@ -22,22 +23,10 @@ const canDraw = () => current() && state.game.phase === 'awaiting_draw' && !busy
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const motion = () => preferences.motion === 'full' || (preferences.motion === 'system' && !reduced.matches);
 const layout = handLayout($('hand'),motion,() => preferences.adjacentSpacing);
-let audioManifest = {}, audioVolume = 1, audioUnlocked = false;
-fetch('/assets/sounds/manifest.json').then(r => r.json()).then(manifest => {
-    audioManifest = manifest.events;
-    audioVolume = manifest.volume;
-}).catch(() => {});
-
 function notify(message = '') {
     $('message').textContent = message;
     clearTimeout(alertTimer);
     if (message) alertTimer = setTimeout(() => { $('message').textContent = ''; },5500);
-}
-function sound(type) {
-    if (!preferences.sound || !audioUnlocked || !audioManifest[type]) return;
-    const audio = new Audio('/assets/sounds/'+audioManifest[type]);
-    audio.volume = Math.max(0,Math.min(1,preferences.volume*audioVolume));
-    audio.play().catch(() => {});
 }
 function feedback(events) {
     const event = events.at(-1);
@@ -591,6 +580,7 @@ function renderScores() {
     $('rematch').hidden = state.status !== 'finished' || (state.host !== state.you && state.players.find(p => p.id === state.host).connected);
 }
 function render(repaint = false) {
+    syncMusic(Boolean(state));
     const lobby = state?.status === 'waiting';
     $('menu').hidden = Boolean(state);
     $('lobby').hidden = !lobby;
@@ -708,8 +698,6 @@ window.addEventListener('orientationchange',() => {
     gestureCancels.forEach(cancel => cancel());
     for (const {cancel} of cards.values()) cancel();
 });
-document.addEventListener('pointerdown',() => { audioUnlocked = true; },{once:true});
-document.addEventListener('keydown',() => { audioUnlocked = true; },{once:true});
 document.addEventListener('visibilitychange',() => { if (!document.hidden) poll(); });
 
 function showSessionError(message) {
@@ -722,8 +710,14 @@ $('retry-session').onclick = () => location.reload();
 async function boot() {
     const profile = read('carioca-profile',{});
     $('name').value = profile.name ?? '';
-    const decks = await getDecks().catch(() => ({default:'Pixel art'}));
-    preferenceEditor(decks,() => { if (state?.game) { render(true); requestHints(); } });
+    const [decks,hasMusic] = await Promise.all([
+        getDecks().catch(() => ({default:'Pixel art'})),
+        loadAudio().catch(() => false),
+    ]);
+    preferenceEditor(decks,hasMusic,() => {
+        if (state?.game) { render(true); requestHints(); }
+        else syncMusic(Boolean(state));
+    });
     try {
         const session = await request('session');
         $('create').disabled = $('join').disabled = false;

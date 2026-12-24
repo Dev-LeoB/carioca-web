@@ -21,7 +21,7 @@ export function store(key, value, perTab = false) {
 }
 export const defaults = {
     version:1, theme:'system', size:'normal', contrast:false, motion:'system', sound:false,
-    volume:.6, vibration:false, confirm:false, double:true, delay:300,
+    volume:.6, musicVolume:.35, vibration:false, confirm:false, double:true, delay:300,
     text:'normal', guides:true, deck:'default', back:'green', handButtons:false, adjacentSpacing:1.5,
 };
 export let preferences = {...defaults};
@@ -40,7 +40,8 @@ const options = {
     contrast:['Cartas de alto contraste',true],
     back:['Color del reverso',{green:'Verde',red:'Rojo',blue:'Azul',orange:'Naranja'}],
     motion:['Animaciones',{system:'Del sistema',full:'Completas',reduced:'Reducidas',off:'Desactivadas'}],
-    sound:['Sonidos del juego',true], volume:['Volumen',[0,1,.05]], vibration:['Vibrar en tu turno',true],
+    sound:['Efectos de sonido',true], volume:['Volumen de los efectos',[0,1,.05]],
+    musicVolume:['Volumen de la música',[0,1,.05]], vibration:['Vibrar en tu turno',true],
     confirm:['Preguntar antes de descartar',true], double:['Robar o jugar con doble toque o clic',true],
     delay:['Tiempo entre toques',[250,500,10]],
     text:['Tamaño del texto',{normal:'Normal',large:'Grande'}], guides:['Resaltar jugadas posibles',true],
@@ -65,7 +66,7 @@ export function control(label, value, spec) {
     wrap.append(input);
     return [wrap,input];
 }
-export function preferenceEditor(decks, refresh) {
+export function preferenceEditor(decks, hasMusic, refresh) {
     if (preferences.deck === 'contrast') { preferences.deck = 'default'; preferences.contrast = true; }
     if (!Object.hasOwn(decks,preferences.deck)) preferences.deck = 'default';
     const apply = () => {
@@ -82,9 +83,11 @@ export function preferenceEditor(decks, refresh) {
         'Juego':['guides','confirm','handButtons','double','delay'],
         'Interfaz':['theme','text','motion','vibration','sound','volume'],
     };
+    if (hasMusic) categories.Interfaz.push('musicVolume');
+    const percent = value => Math.round(value*100)+' %';
     const formats = {
         adjacentSpacing:value => value.toFixed(1).replace('.',',')+'×',
-        volume:value => Math.round(value*100)+' %',
+        volume:percent, musicVolume:percent,
         delay:value => value+' ms',
     };
     let active = 'Cartas';
@@ -101,6 +104,9 @@ export function preferenceEditor(decks, refresh) {
             if (controls.volume) controls.volume.disabled = !preferences.sound;
             if (controls.delay) controls.delay.disabled = !preferences.double;
             if (controls.deck) {
+                controls.contrast.disabled = !supportsContrast();
+                controls.contrast.checked = highContrast();
+                controls.contrast.closest('label').title = controls.contrast.disabled ? 'Esta baraja no incluye caras de alto contraste.' : '';
                 const back = element('span','','card');
                 paintCard(back,null,true);
                 preview.replaceChildren(cardNode({rank:'Q',suit:'D'},'span'), cardNode({rank:'A',suit:'C'},'span'),back);
@@ -160,16 +166,23 @@ export async function getDecks() {
     Object.assign(packages,await response.json());
     return {...Object.fromEntries(Object.entries(packages).map(([id, pack]) => [id,pack.name]))};
 }
+// Alternate backs alone do not distinguish the suits. Keep the user's
+// preference when switching to a pack without alternate faces.
+function supportsContrast() {
+    return Object.keys(packages[preferences.deck]?.contrast ?? {}).some(key => key !== 'JOKER');
+}
+export const highContrast = () => preferences.contrast && supportsContrast();
+
 export function backImage() {
     const pack = packages[preferences.deck] ?? packages.default;
     const builtin = packages.default;
     const color = preferences.back;
-    if (preferences.contrast) {
+    if (highContrast()) {
         const alt = pack?.contrast_backs?.[color] ?? (pack === builtin ? builtin?.contrast_backs?.[color] : null);
         if (alt) return alt;
     }
     return pack?.backs?.[color] ?? (pack === builtin ? null : pack?.back)
-        ?? (preferences.contrast ? builtin?.contrast_backs?.[color] : null)
+        ?? (highContrast() ? builtin?.contrast_backs?.[color] : null)
         ?? builtin?.backs?.[color] ?? pack?.back ?? builtin?.back;
 }
 export function paintCard(node, card, back = false) {
@@ -178,7 +191,7 @@ export function paintCard(node, card, back = false) {
     if (!card && !back) return;
     const pack = packages[preferences.deck] ?? packages.default;
     node.dataset.deck = preferences.deck;
-    const contrast = preferences.contrast;
+    const contrast = highContrast();
     const key = card && card.rank + card.suit;
     const joker = card?.rank === 'JOKER' ? 'HSDC'[(card.id-1)%4] : null;
     const path = back ? backImage() : (contrast ? pack?.contrast?.[key] : null)
