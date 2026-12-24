@@ -22,6 +22,10 @@ services:
     environment: &app-env
       DB_PASSWORD: ${DB_PASSWORD:-carioca-local-db}
       COOKIE_SECURE: "${COOKIE_SECURE:-0}"
+      BIND_IP: "${BIND_IP:-127.0.0.1}"
+      REQUIRE_HTTPS: "${REQUIRE_HTTPS:-0}"
+      PUBLIC_HOST: "${PUBLIC_HOST:-}"
+      TRUSTED_PROXY: "${TRUSTED_PROXY:-}"
       TRUSTED_CF_PROXY: "${TRUSTED_CF_PROXY:-}"
       CREATE_ROOM_KEY: "${CREATE_ROOM_KEY:-}"
       ROOM_CODE_LENGTH: "${ROOM_CODE_LENGTH:-8}"

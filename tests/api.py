@@ -105,9 +105,13 @@ def main():
     assert "card" not in events["events"][0]
     resume = actor.call("session")
     assert resume["room"] == state["id"] and actor.call(room)["game"]["hand"] == now["game"]["hand"]
-    for route in ["/", "/css/game.css", "/js/game.js", "/decks.php", "/assets/sounds/draw.mp3"]:
+    for route in ["/", "/css/game.css", "/js/game.js", "/decks.php", "/sounds.php", "/assets/sounds/draw.mp3"]:
         with urllib.request.urlopen(BASE + route, timeout=10) as result:
             assert result.status == 200
+            if route == "/sounds.php":
+                sounds = json.load(result)
+                assert "music" in sounds
+                assert set(sounds["events"]) == {"draw", "discard", "meld", "add_to_meld", "start", "round_started", "error", "absence"}
             if route == "/decks.php":
                 decks = json.load(result)
                 pack = decks["default"]

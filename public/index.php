@@ -12,6 +12,7 @@
 <header class="top">
     <a class="brand" href="/" aria-label="Carioca, inicio"><span aria-hidden="true">♠</span> Carioca</a>
     <nav id="table-options" aria-label="Opciones">
+        <button type="button" class="nav-button music-toggle muted" aria-label="Activar música" data-tooltip="Activar música" hidden><span aria-hidden="true">♫</span></button>
         <button id="score-button" class="nav-button" aria-label="Puntos" data-tooltip="Puntos" hidden><span aria-hidden="true">☷</span></button>
         <button id="help-button" class="nav-button" aria-label="Ayuda" data-tooltip="Ayuda"><span aria-hidden="true">?</span></button>
         <button id="settings-button" class="nav-button" aria-label="Ajustes" data-tooltip="Ajustes"><span aria-hidden="true">⚙</span></button>
@@ -64,6 +65,7 @@
     <section id="table" hidden aria-label="Mesa de Carioca">
         <div class="table-status">
             <div id="round-label"></div>
+            <button type="button" class="nav-button music-toggle muted" aria-label="Activar música" data-tooltip="Activar música" hidden><span aria-hidden="true">♫</span></button>
             <button id="options-toggle" type="button" aria-label="Opciones de partida" aria-controls="table-options" aria-expanded="false">☰</button>
             <h1 id="contract"></h1>
             <p id="turn-label" aria-live="polite"></p>

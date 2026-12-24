@@ -24,21 +24,21 @@ Edita `.env` y aplica los cambios con `docker compose up -d --wait`. La base de 
 | --- | --- | --- |
 | `BIND_IP`, `PORT` | `127.0.0.1`, `8080` | Para jugar por LAN, indica la IP privada del servidor. |
 | `DB_PASSWORD`, `DB_ROOT_PASSWORD` | Desarrollo local | Contraseñas distintas para el usuario de la aplicación y el administrador. |
-| `COOKIE_SECURE` | `0` | Usa `1` si el navegador se conecta por HTTPS. |
-| `TRUSTED_CF_PROXY` | Vacío | IP exacta del proxy inmediato autorizado a enviar `CF-Connecting-IP`. |
+| `COOKIE_SECURE` | `0` | Marca las cookies como seguras. Por sí solo permite HTTP. |
+| `REQUIRE_HTTPS` | `0` | Con `1` bloquea HTTP directo, exige un proxy de confianza y activa cookies seguras. |
+| `PUBLIC_HOST` | Vacío | Dominio permitido, sin esquema ni ruta. Opcional para nombres temporales. |
+| `TRUSTED_CF_PROXY`, `TRUSTED_PROXY` | Vacío | Configura solo uno. Usa `host` en el equipo local o la IP del proxy inmediato. |
 | `CREATE_ROOM_KEY` | Vacío | Clave opcional para crear salas. Los invitados solo necesitan el código. |
 | `ROOM_CODE_LENGTH` | `8` | Longitud inicial del código, de 4 a 9 dígitos. |
 | `MAX_SESSIONS`, `SESSION_IDLE_MINUTES` | `100`, `30` | Sesiones simultáneas y minutos de inactividad antes de liberar el cupo. Abrir la página inicia una sesión. |
 | `MAX_ROOMS`, `ROOM_IDLE_HOURS` | `32`, `24` | Salas almacenadas y horas sin actividad hasta eliminarlas. |
 | `SESSIONS_PER_MINUTE`, `ROOMS_PER_MINUTE`, `JOINS_PER_MINUTE` | `20`, `5`, `20` | Intentos por IP de abrir sesión, crear sala y unirse, respectivamente. |
 | `ACTIONS_PER_MINUTE`, `READS_PER_MINUTE` | `120`, `240` | Solicitudes POST y GET por sesión. Mantén al menos 100 lecturas para la sincronización. |
-| `PRIVATE_DECKS` | Desactivado | [El Compose privado](docs/barajas-privadas.md) lo activa y monta las barajas. Todo visitante puede descargar las imágenes habilitadas. |
+| `PRIVATE_DECKS`, `CUSTOM_AUDIO` | Desactivados | [Recursos personalizados](docs/recursos-personalizados.md) explica cómo habilitar barajas, efectos y música con `compose.custom.yaml`. |
 
-## Cloudflare Tunnel sin SSO
+## Publicación por HTTPS
 
-Si `cloudflared` corre en el host, apunta el túnel a `http://127.0.0.1:8080`, conserva el enlace local, exige HTTPS, activa `COOKIE_SECURE=1` y excluye `/api/*` de la caché. Define una clave de creación y limita las solicitudes en Cloudflare. Cualquiera con acceso al sitio puede abrir una sesión.
-
-Configura `TRUSTED_CF_PROXY` solo si el origen está aislado y conoces la IP que Apache ve para el conector. Sin esa opción los usuarios del túnel comparten los límites por IP. Consulta las [precauciones de Cloudflare sobre cabeceras de visitante](https://developers.cloudflare.com/fundamentals/reference/http-headers/#trust-visitor-ip-headers).
+Para `cloudflared` instalado en el mismo equipo, conserva `BIND_IP=127.0.0.1` y usa `TRUSTED_CF_PROXY=host` y `REQUIRE_HTTPS=1`. Define `CREATE_ROOM_KEY` si el acceso es público. Consulta la [guía de Cloudflare Tunnel y proxy propio por VPN](docs/publicacion-https.md) para configurar el origen y comprobar el bloqueo HTTP.
 
 ## Verificación
 

@@ -73,11 +73,22 @@ echo "Quick play: compatible groups are preferred, discard confirmation and turn
 $_SERVER['REMOTE_ADDR'] = '192.0.2.1';
 $_SERVER['HTTP_CF_CONNECTING_IP'] = '192.0.2.2';
 putenv('TRUSTED_CF_PROXY=');
+putenv('TRUSTED_PROXY=');
+putenv('COOKIE_SECURE=0');
+putenv('REQUIRE_HTTPS=0');
+$_SERVER['HTTP_X_FORWARDED_PROTO'] = 'https';
+verify(!Access::secure());
 verify(Access::address() === '192.0.2.1');
 putenv('TRUSTED_CF_PROXY=192.0.2.1');
 verify(Access::address() === '192.0.2.2');
 $_SERVER['HTTP_CF_CONNECTING_IP'] = 'invalid';
 verify(Access::address() === '192.0.2.1');
+putenv('TRUSTED_CF_PROXY=');
+putenv('TRUSTED_PROXY=192.0.2.1');
+$_SERVER['HTTP_X_REAL_IP'] = '192.0.2.3';
+verify(Access::secure() && Access::address() === '192.0.2.3');
+$_SERVER['REMOTE_ADDR'] = '192.0.2.5';
+verify(!Access::secure() && Access::address() === '192.0.2.5');
 putenv('MAX_SESSIONS=0');
 try {
     Access::validateConfig();
@@ -86,3 +97,13 @@ try {
     verify(str_contains($error->getMessage(), 'MAX_SESSIONS'));
 }
 echo "Access: trusted proxy boundaries and invalid configuration\n";
+
+require $root.'/src/AudioAssets.php';
+verify(AudioAssets::byteRange('bytes=0-1', 100) === [0,1]);
+verify(AudioAssets::byteRange('bytes=50-', 100) === [50,99]);
+verify(AudioAssets::byteRange('bytes=-10', 100) === [90,99]);
+verify(AudioAssets::byteRange('bytes=90-120', 100) === [90,99]);
+verify(AudioAssets::byteRange('bytes=100-', 100) === null);
+verify(AudioAssets::byteRange('bytes=7-3', 100) === null);
+verify(AudioAssets::byteRange('bytes=-', 100) === null);
+echo "Audio: valid and unsatisfiable byte ranges\n";
