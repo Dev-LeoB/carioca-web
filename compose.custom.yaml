@@ -1,0 +1,14 @@
+services:
+  app:
+    extends:
+      file: compose.private.yaml
+      service: app
+    environment:
+      CUSTOM_AUDIO: "1"
+    volumes:
+      - type: bind
+        source: ./custom-assets/audio
+        target: /var/www/custom-audio
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,63 @@
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-carioca-local-root}
+      MARIADB_DATABASE: carioca
+      MARIADB_USER: carioca
+      MARIADB_PASSWORD: ${DB_PASSWORD:-carioca-local-db}
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    environment: &app-env
+      DB_PASSWORD: ${DB_PASSWORD:-carioca-local-db}
+      COOKIE_SECURE: "${COOKIE_SECURE:-0}"
+      BIND_IP: "${BIND_IP:-127.0.0.1}"
+      REQUIRE_HTTPS: "${REQUIRE_HTTPS:-0}"
+      PUBLIC_HOST: "${PUBLIC_HOST:-}"
+      TRUSTED_PROXY: "${TRUSTED_PROXY:-}"
+      TRUSTED_CF_PROXY: "${TRUSTED_CF_PROXY:-}"
+      CREATE_ROOM_KEY: "${CREATE_ROOM_KEY:-}"
+      ROOM_CODE_LENGTH: "${ROOM_CODE_LENGTH:-8}"
+      MAX_SESSIONS: "${MAX_SESSIONS:-100}"
+      SESSION_IDLE_MINUTES: "${SESSION_IDLE_MINUTES:-30}"
+      MAX_ROOMS: "${MAX_ROOMS:-32}"
+      ROOM_IDLE_HOURS: "${ROOM_IDLE_HOURS:-24}"
+      SESSIONS_PER_MINUTE: "${SESSIONS_PER_MINUTE:-20}"
+      ROOMS_PER_MINUTE: "${ROOMS_PER_MINUTE:-5}"
+      JOINS_PER_MINUTE: "${JOINS_PER_MINUTE:-20}"
+      ACTIONS_PER_MINUTE: "${ACTIONS_PER_MINUTE:-120}"
+      READS_PER_MINUTE: "${READS_PER_MINUTE:-240}"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/api/health') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  worker:
+    build: .
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    command: ["php", "src/worker.php"]
+    user: www-data
+    environment: *app-env
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  db:

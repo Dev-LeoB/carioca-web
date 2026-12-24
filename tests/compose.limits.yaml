@@ -1,0 +1,17 @@
+# Run as a separate project alongside compose.yaml. Keep test data in memory.
+services:
+  db:
+    volumes:
+      - type: tmpfs
+        target: /var/lib/mysql
+  app:
+    environment:
+      CREATE_ROOM_KEY: local-test-key
+      COOKIE_SECURE: "0"
+      MAX_SESSIONS: "3"
+      MAX_ROOMS: "1"
+      SESSION_IDLE_MINUTES: "1"
+      ROOM_CODE_LENGTH: "7"
+      SESSIONS_PER_MINUTE: "20"
+      ROOMS_PER_MINUTE: "20"
+      JOINS_PER_MINUTE: "1"

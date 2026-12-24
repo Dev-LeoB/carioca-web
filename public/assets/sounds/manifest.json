@@ -1,0 +1,14 @@
+{
+  "license": "CC0-1.0",
+  "volume": 0.6,
+  "events": {
+    "draw": "draw.mp3",
+    "discard": "discard.mp3",
+    "start": "game_started.mp3",
+    "round_started": "round_started.mp3",
+    "meld": "meld.mp3",
+    "add_to_meld": "add_to_meld.mp3",
+    "absence": "absence.mp3",
+    "error": "error.mp3"
+  }
+}
